@@ -18,7 +18,7 @@ function AgentFlow({ view }: { view: AgentLiveView }) {
     <section className="space-y-1.5">
       <div className="flex items-center gap-2 text-xs">
         <span className="font-semibold" style={{ color: meta.color }}>{meta.label}</span>
-        <span className="truncate text-[10px] text-[var(--txt-dim)]" title={view.model}>{view.model}</span>
+        <span className="truncate text-[10px] text-[var(--txt-dim)]" title={view.title || view.model}>{view.model}{view.title ? ` · ${view.title}` : ""}</span>
         <span className="ml-auto flex items-center gap-1.5 shrink-0 text-[10px] text-[var(--txt-muted)]">
           <Dot tone={working ? "ok" : "idle"} />
           {working ? "çalışıyor" : "boşta"}
@@ -63,7 +63,7 @@ export default function ToolsPanel() {
       {flows.length === 0 ? (
         <Empty icon={<Activity className="w-5 h-5" />} title="Henüz araç çağrısı yok" hint="AGY, Claude Code veya Codex çalıştığında canlı akış burada görünür." />
       ) : (
-        flows.map((v) => <AgentFlow key={v.agent} view={v} />)
+        flows.map((v) => <AgentFlow key={v.session_id ?? v.agent} view={v} />)
       )}
     </PanelBody>
   );

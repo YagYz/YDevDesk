@@ -804,6 +804,115 @@ pub fn get_usage_analytics() -> UsageAnalytics {
     analytics
 }
 
+const AGY_WRAP_MARKER: &str = "agy-statusline-wrap.sh";
+
+fn agy_settings_path(home: &std::path::Path) -> std::path::PathBuf {
+    home.join(".gemini").join("antigravity-cli").join("settings.json")
+}
+
+fn agy_statusline_command(home: &std::path::Path) -> Option<String> {
+    let raw = std::fs::read_to_string(agy_settings_path(home)).ok()?;
+    let v = serde_json::from_str::<serde_json::Value>(&raw).ok()?;
+    let sl = v.get("statusLine").filter(|s| !s.is_null())?;
+    Some(sl.get("command").and_then(|c| c.as_str()).unwrap_or("").to_string())
+}
+
+/// AGY statusline durumu: "none" (yok), "managed" (YDevDesk betiği), "wrapped" (kullanıcının komutu
+/// YDevDesk sarmalayıcısıyla çalışıyor), "custom" (kullanıcının kendi komutu, bağlı değil).
+pub fn agy_hook_state_of(home: &std::path::Path) -> &'static str {
+    match agy_statusline_command(home) {
+        None => "none",
+        Some(c) if c.contains(AGY_WRAP_MARKER) => "wrapped",
+        Some(c) if c.contains("agy-quota-hook.sh") || c.contains("ydevdesk-statusline.ps1") => "managed",
+        Some(_) => "custom",
+    }
+}
+
+#[tauri::command]
+pub fn get_agy_hook_state() -> String {
+    dirs::home_dir().map(|h| agy_hook_state_of(&h)).unwrap_or("none").to_string()
+}
+
+/// Uygulama açılışında YDevDesk'in kendi AGY betiğini (managed/wrapped) güncel sürümle yeniden yazar.
+/// Kullanıcının kendi komutuna (custom) asla dokunmaz: o yalnızca açık onayla `wrap_agy_statusline` ile sarılır.
+pub fn refresh_managed_agy_hook(home: &std::path::Path) -> bool {
+    match agy_hook_state_of(home) {
+        "managed" => platform::write_agy_statusline_hook(home).is_ok(),
+        #[cfg(unix)]
+        "wrapped" => platform::write_agy_statusline_wrapper(home).is_ok(),
+        _ => false,
+    }
+}
+
+fn write_agy_settings_command(home: &std::path::Path, command: &str) -> Result<(), String> {
+    let path = agy_settings_path(home);
+    let raw = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let mut v: serde_json::Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+    let sl = v
+        .get_mut("statusLine")
+        .and_then(|s| s.as_object_mut())
+        .ok_or_else(|| "statusLine nesne değil".to_string())?;
+    sl.insert("command".to_string(), serde_json::Value::String(command.to_string()));
+    // Özgün ayar dosyasının yedeği yalnızca bir kez alınır (ilk değişiklikte).
+    let bak = path.with_extension("json.ydevdesk-bak");
+    if !bak.exists() {
+        let _ = std::fs::write(&bak, &raw);
+    }
+    let out = serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?;
+    std::fs::write(&path, out).map_err(|e| e.to_string())
+}
+
+/// Kullanıcının kendi AGY statusline komutunu YDevDesk sarmalayıcısına bağlar: özgün komut aynen
+/// çalışmaya devam eder, ek olarak oturum başına ölçüm dosyası yazılır. `unwrap_agy_statusline` geri alır.
+#[tauri::command]
+pub fn wrap_agy_statusline() -> Result<String, String> {
+    #[cfg(not(unix))]
+    {
+        return Err("Statusline sarmalama şimdilik yalnızca macOS/Linux'ta destekleniyor.".to_string());
+    }
+    #[cfg(unix)]
+    {
+        let home = dirs::home_dir().ok_or_else(|| "Home dizini bulunamadı".to_string())?;
+        match agy_hook_state_of(&home) {
+            "wrapped" | "managed" => return Ok("AGY statusline zaten YDevDesk'e bağlı.".to_string()),
+            "none" => return Err("AGY statusline tanımlı değil; önce kota izlemeyi aç.".to_string()),
+            _ => {}
+        }
+        let orig = agy_statusline_command(&home).unwrap_or_default();
+        if orig.trim().is_empty() {
+            return Err("Mevcut AGY statusLine komut türünde değil; elle yapılandırın.".to_string());
+        }
+        let dir = home.join(".config").join("ydevdesk");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        std::fs::write(dir.join("agy-statusline-orig.txt"), &orig).map_err(|e| e.to_string())?;
+        let wrapper = platform::write_agy_statusline_wrapper(&home)?;
+        write_agy_settings_command(&home, &wrapper.to_string_lossy())?;
+        if let Some(cache) = USAGE_ANALYTICS_CACHE.get() {
+            if let Ok(mut g) = cache.lock() {
+                *g = None;
+            }
+        }
+        Ok("AGY statusline YDevDesk'e bağlandı. Özgün komutun aynen çalışır; değişiklik bir sonraki AGY turunda geçerli olur.".to_string())
+    }
+}
+
+/// `wrap_agy_statusline` işlemini geri alır: özgün komutu settings.json'a geri yazar.
+#[tauri::command]
+pub fn unwrap_agy_statusline() -> Result<String, String> {
+    let home = dirs::home_dir().ok_or_else(|| "Home dizini bulunamadı".to_string())?;
+    if agy_hook_state_of(&home) != "wrapped" {
+        return Ok("AGY statusline sarmalı değil.".to_string());
+    }
+    let orig_path = home.join(".config").join("ydevdesk").join("agy-statusline-orig.txt");
+    let orig = std::fs::read_to_string(&orig_path).map_err(|e| format!("Özgün komut bulunamadı: {e}"))?;
+    if orig.trim().is_empty() {
+        return Err("Özgün komut boş; ayarı elle düzeltin.".to_string());
+    }
+    write_agy_settings_command(&home, orig.trim_end())?;
+    let _ = std::fs::remove_file(orig_path);
+    Ok("AGY statusline özgün komuta döndürüldü.".to_string())
+}
+
 #[tauri::command]
 pub fn enable_agy_quota_hook() -> Result<String, String> {
     let home = dirs::home_dir().ok_or_else(|| "Home dizini bulunamadı".to_string())?;
@@ -931,5 +1040,56 @@ mod claude_quota_tests {
         assert_eq!(wk, Some(100.0)); // resets_at geçmişte -> sıfırlanmış
         let _ = std::fs::remove_dir_all(&home);
         assert_eq!(read_claude_quota(&home), (false, None, None));
+    }
+}
+
+#[cfg(test)]
+mod hook_refresh_tests {
+    use super::*;
+
+    #[test]
+    fn refresh_only_touches_managed_hook() {
+        let home = std::env::temp_dir().join(format!("ydd_hook_{}", std::process::id()));
+        let agy = home.join(".gemini").join("antigravity-cli");
+        std::fs::create_dir_all(&agy).unwrap();
+        // Kullanıcının kendi betiği: dokunulmaz.
+        std::fs::write(agy.join("settings.json"), r#"{"statusLine":{"type":"command","command":"/x/statusline.sh"}}"#).unwrap();
+        assert!(!refresh_managed_agy_hook(&home));
+        // YDevDesk'in betiği: eski içerik güncellenir.
+        let hook = home.join(".config").join("ydevdesk").join("agy-quota-hook.sh");
+        std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+        std::fs::write(&hook, "eski").unwrap();
+        std::fs::write(agy.join("settings.json"), format!(r#"{{"statusLine":{{"type":"command","command":"{}"}}}}"#, hook.display())).unwrap();
+        if cfg!(not(target_os = "windows")) {
+            assert!(refresh_managed_agy_hook(&home));
+            assert!(std::fs::read_to_string(&hook).unwrap().contains("statusline/$ID.json"));
+        }
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn wrap_and_unwrap_round_trip() {
+        let home = std::env::temp_dir().join(format!("ydd_wrap_{}", std::process::id()));
+        let agy = home.join(".gemini").join("antigravity-cli");
+        std::fs::create_dir_all(&agy).unwrap();
+        let orig_settings = r#"{"statusLine":{"type":"command","command":"/x/statusline.sh --a 'b c'","padding":2},"other":1}"#;
+        std::fs::write(agy.join("settings.json"), orig_settings).unwrap();
+        assert_eq!(agy_hook_state_of(&home), "custom");
+        // wrap_agy_statusline home'u dirs'ten aldığı için iç adımları doğrudan çalıştır.
+        let dir = home.join(".config").join("ydevdesk");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("agy-statusline-orig.txt"), "/x/statusline.sh --a 'b c'").unwrap();
+        let w = platform::write_agy_statusline_wrapper(&home).unwrap();
+        write_agy_settings_command(&home, &w.to_string_lossy()).unwrap();
+        assert_eq!(agy_hook_state_of(&home), "wrapped");
+        let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(agy.join("settings.json")).unwrap()).unwrap();
+        assert_eq!(v["other"], 1);
+        assert_eq!(v["statusLine"]["padding"], 2);
+        assert!(agy.join("settings.json.ydevdesk-bak").exists());
+        // Başlangıç yenilemesi sarmalayıcıyı günceller, özgün komuta dokunmaz.
+        assert!(refresh_managed_agy_hook(&home));
+        assert_eq!(std::fs::read_to_string(dir.join("agy-statusline-orig.txt")).unwrap(), "/x/statusline.sh --a 'b c'");
+        let _ = std::fs::remove_dir_all(&home);
     }
 }
