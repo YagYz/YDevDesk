@@ -12,6 +12,19 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "1.4.1",
+    title: "Eşzamanlı ajan oturumları artık karışmıyor",
+    link: KNOWLEDGE_DOCS_URL,
+    items: [
+      "Aynı anda birden fazla AGY (Antigravity) oturumu açıkken her oturum ayrı görünür; girdi, çıktı ve bağlam sayıları oturuma özeldir. Araç Akışı da oturum başlığıyla gruplanır.",
+      "Kurulum 1 — YDevDesk'in kendi AGY kota izlemesini kullananlar: yapman gereken bir şey yok. Betik açılışta otomatik güncellenir; değişiklik AGY'de bir tur geçince görünür.",
+      "Kurulum 2 — Hiç AGY statusline'ı olmayanlar: Ajan Durumu → AGY → \"AGY Kota İzlemeyi Aç\" düğmesine bas.",
+      "Kurulum 3 — Kendi AGY statusline komutu olanlar: Ajan Durumu → AGY altında çıkan \"Bağla\" düğmesine bas. Komutun aynen çalışır, settings.json yedeği alınır, \"Geri al\" ile özgün haline döner. (Şimdilik yalnızca macOS/Linux.)",
+      "Bilgi Ağı kural bloğu zorunlu 3 adımlı forma sertleştirildi (işe başlarken oku, değişiklikten sonra kaydet, son yanıttan önce kontrol et). Güncellemek için Ayarlar → Bilgi Ağı → Ajanlara ekle'yi aç ve önizlemeden onayla.",
+      "Not: AGY oturumlarının ayrışması için her açık AGY oturumunda bir tur (mesaj) geçmesi gerekir.",
+    ],
+  },
+  {
     version: "1.4.0",
     title: "Ajanlara tek tıkla bağlan, güncelleme notları",
     link: KNOWLEDGE_DOCS_URL,
