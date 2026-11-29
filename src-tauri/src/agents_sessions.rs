@@ -127,6 +127,8 @@ fn turn_marker(path: &std::path::Path, diff_secs: u64, f: fn(&str) -> Option<boo
 #[derive(Serialize, Deserialize, Clone)]
 pub struct AgentLiveView {
     pub agent: String,
+    /// Görünümün ait olduğu oturum (aynı türden birden fazla ajan ayırt edilsin diye).
+    pub session_id: String,
     pub title: String,
     pub model: String,
     pub state: String,
@@ -1058,6 +1060,22 @@ struct AgyStatusFile {
     age_secs: u64,
 }
 
+fn clone_agy_status(s: &AgyStatusFile) -> AgyStatusFile {
+    AgyStatusFile {
+        model: s.model.clone(),
+        used_percentage: s.used_percentage,
+        context_limit: s.context_limit,
+        input: s.input,
+        output: s.output,
+        agent_state: s.agent_state.clone(),
+        subagents: s.subagents.clone(),
+        quota_5h: s.quota_5h,
+        quota_weekly: s.quota_weekly,
+        conv_id: s.conv_id.clone(),
+        age_secs: s.age_secs,
+    }
+}
+
 fn read_agy_status_file(agy_dir: &std::path::Path, now: std::time::SystemTime) -> Option<AgyStatusFile> {
     let status_path = agy_dir.join("status.json");
     let cache_path = agy_dir.join("cache").join("last_statusline.json");
@@ -1070,6 +1088,21 @@ fn read_agy_status_file(agy_dir: &std::path::Path, now: std::time::SystemTime) -
         (None, Some(cm)) => (cache_path, cm),
         (None, None) => return None,
     };
+    parse_agy_status(&path, mtime, now)
+}
+
+/// Oturum başına hook anlık görüntüsü (cache/statusline/<konuşma-id>.json). Global dosyanın
+/// aksine başka bir oturumun yazımıyla ezilmez.
+fn read_agy_conv_status(agy_dir: &std::path::Path, conv_id: &str, now: std::time::SystemTime) -> Option<AgyStatusFile> {
+    if !is_uuid_like(conv_id) {
+        return None;
+    }
+    let path = agy_dir.join("cache").join("statusline").join(format!("{conv_id}.json"));
+    let mtime = std::fs::metadata(&path).and_then(|m| m.modified()).ok()?;
+    parse_agy_status(&path, mtime, now)
+}
+
+fn parse_agy_status(path: &std::path::Path, mtime: std::time::SystemTime, now: std::time::SystemTime) -> Option<AgyStatusFile> {
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
     let cw = v.get("context_window");
     let quota_of = |k: &str| {
@@ -1208,6 +1241,7 @@ fn make_view(
     file_heat.truncate(5);
     AgentLiveView {
         agent: agent.to_string(),
+        session_id: session.full_session_id.clone(),
         title: session.title.clone(),
         model,
         state: state.to_string(),
@@ -1236,10 +1270,13 @@ fn build_agy_view(
     status: Option<&AgyStatusFile>,
     now_epoch: i64,
 ) -> AgentLiveView {
-    // Status/cache dosyası başka bir konuşmaya ait olabilir: o zaman karıştırma, transcript'ten tahmin et.
+    // `status` yalnızca bu oturuma ait olmalı (oturum başına dosya ya da id'si eşleşen global dosya).
     let matched = status.is_some_and(|st| st.conv_id.as_deref().is_none_or(|id| id == session.full_session_id));
     let mut tel = agy_tools_telemetry(transcript);
-    let model = status.map(|s| s.model.clone()).unwrap_or_else(|| "AGY".to_string());
+    let model = status
+        .filter(|_| matched)
+        .map(|s| s.model.clone())
+        .unwrap_or_else(|| session.model.clone());
     let mut subagents = Vec::new();
     let mut hook_working = false;
     match status.filter(|_| matched) {
@@ -1299,21 +1336,25 @@ pub fn get_agent_status() -> AgentStatus {
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
 
+    // Global dosya: kota + oturum başına dosyası olmayan oturumlar için id eşleşmeli yedek.
     let status = read_agy_status_file(&agy_dir, now);
 
     // Disk üzerindeki AGY, Claude Code ve Codex oturumlarını tara (en güncel 50 oturum)
-    let (mut agy_sessions, agy_transcript) = collect_agy_sessions(&agy_dir, now);
-    // Eşleşen AGY oturumunun modelini listede de göster ("AGY" sabiti yerine).
-    if let Some(st) = status.as_ref().filter(|st| st.model != "AGY") {
-        let newest = agy_sessions.first().map(|s| s.full_session_id.clone());
-        for s in agy_sessions.iter_mut() {
-            let hit = match st.conv_id.as_deref() {
-                Some(id) => id == s.full_session_id,
-                None => newest.as_deref() == Some(s.full_session_id.as_str()),
-            };
-            if hit {
+    let (mut agy_sessions, _) = collect_agy_sessions(&agy_dir, now);
+    // Her AGY oturumu kendi anlık görüntüsünü kullanır; model listede de gösterilir.
+    let mut agy_status: HashMap<String, AgyStatusFile> = HashMap::new();
+    for s in agy_sessions.iter_mut() {
+        let own = read_agy_conv_status(&agy_dir, &s.full_session_id, now).or_else(|| {
+            status
+                .as_ref()
+                .filter(|g| g.conv_id.as_deref() == Some(s.full_session_id.as_str()))
+                .map(clone_agy_status)
+        });
+        if let Some(st) = own {
+            if st.model != "AGY" {
                 s.model = st.model.clone();
             }
+            agy_status.insert(s.full_session_id.clone(), st);
         }
     }
     let mut session_list = agy_sessions;
@@ -1322,23 +1363,32 @@ pub fn get_agent_status() -> AgentStatus {
     session_list.sort_by_key(|s| s.updated_ago_secs);
     session_list.truncate(50);
 
-    // Her ajan türünün en yeni oturumu için görünüm üret: odak oturum (idle olsa da) ve
-    // o anda çalışanlar. Çalışanlar `agents` listesine girer; UI birden fazlaysa sırayla gösterir.
-    let focus_kind = session_list.first().map(|s| s.agent.clone());
+    // Odak: en yeni oturum. Her ajan türünün en yeni oturumu `flows`a girer; çalışan HER oturum
+    // (aynı türden birden fazla olsa da) kendi görünümüyle `agents` listesine girer.
+    let focus_id = session_list.first().map(|s| s.full_session_id.clone());
     let mut seen_kinds: Vec<&str> = Vec::new();
     let mut live_views: Vec<AgentLiveView> = Vec::new();
     let mut flow_views: Vec<AgentLiveView> = Vec::new();
     let mut focus_view: Option<AgentLiveView> = None;
     for s in &session_list {
-        if seen_kinds.contains(&s.agent.as_str()) {
+        let newest_of_kind = !seen_kinds.contains(&s.agent.as_str());
+        if newest_of_kind {
+            seen_kinds.push(s.agent.as_str());
+        }
+        let is_focus = focus_id.as_deref() == Some(s.full_session_id.as_str());
+        if !(newest_of_kind || is_focus || s.is_working) {
             continue;
         }
-        seen_kinds.push(s.agent.as_str());
-        let is_focus = focus_kind.as_deref() == Some(s.agent.as_str());
         let view = match s.agent.as_str() {
-            "agy" => agy_transcript
-                .as_deref()
-                .map(|p| build_agy_view(s, p, status.as_ref(), now_epoch)),
+            "agy" => {
+                let t = agy_dir
+                    .join("brain")
+                    .join(&s.full_session_id)
+                    .join(".system_generated")
+                    .join("logs")
+                    .join("transcript.jsonl");
+                Some(build_agy_view(s, &t, agy_status.get(&s.full_session_id), now_epoch))
+            }
             "claude" => Some(build_file_view(
                 s,
                 find_claude_session_file(&home, &s.full_session_id).and_then(|p| claude_focus_telemetry(&p)),
@@ -1352,16 +1402,13 @@ pub fn get_agent_status() -> AgentStatus {
             _ => None,
         };
         if let Some(v) = view {
-            if !v.recent_tools.is_empty() {
+            if (newest_of_kind || v.state == "working") && !v.recent_tools.is_empty() {
                 flow_views.push(v.clone());
-            }
-            if !(is_focus || s.is_working || (s.agent == "agy" && s.is_active)) {
-                continue;
             }
             if is_focus {
                 focus_view = Some(v.clone());
             }
-            if v.state == "working" {
+            if v.state == "working" && live_views.len() < 8 {
                 live_views.push(v);
             }
         }
@@ -1369,6 +1416,7 @@ pub fn get_agent_status() -> AgentStatus {
 
     let top = focus_view.unwrap_or_else(|| AgentLiveView {
         agent: String::new(),
+        session_id: String::new(),
         title: String::new(),
         model: status.as_ref().map(|s| s.model.clone()).unwrap_or_else(|| "—".to_string()),
         state: "idle".to_string(),
@@ -1600,6 +1648,33 @@ mod cost_anchor_tests {
         std::fs::write(&path2, [msg("a"), msg("b")].join("\n") + "\n").unwrap();
         let (_, _, _, cost2, _) = claude_aggregate(&path2).unwrap();
         assert!((cost2 - 0.006).abs() < 1e-9, "cost2 = {cost2}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod agy_per_conv_tests {
+    use super::*;
+
+    #[test]
+    fn each_conversation_reads_its_own_snapshot() {
+        let dir = std::env::temp_dir().join(format!("ydd_conv_{}", std::process::id()));
+        let snap = dir.join("cache").join("statusline");
+        std::fs::create_dir_all(&snap).unwrap();
+        let a = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+        let b = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+        let w = |id: &str, inp: u64| {
+            let j = format!(
+                r#"{{"conversation_id":"{id}","model":{{"display_name":"Gemini 4 Neon"}},"context_window":{{"total_input_tokens":{inp},"total_output_tokens":1,"context_window_size":1000,"used_percentage":10.0}}}}"#
+            );
+            std::fs::write(snap.join(format!("{id}.json")), j).unwrap();
+        };
+        w(a, 111);
+        w(b, 222);
+        let now = std::time::SystemTime::now();
+        assert_eq!(read_agy_conv_status(&dir, a, now).unwrap().input, 111);
+        assert_eq!(read_agy_conv_status(&dir, b, now).unwrap().input, 222);
+        assert!(read_agy_conv_status(&dir, "../etc/passwd", now).is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

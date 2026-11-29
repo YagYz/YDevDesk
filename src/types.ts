@@ -104,6 +104,8 @@ export type RecentToolCall = {
 /** Tek ajanın canlı telemetri görünümü; birden fazla ajan çalışırken sırayla gösterilir. */
 export type AgentLiveView = {
   agent: AgentKind | string;
+  /** Oturum kimliği: aynı türden birden fazla ajanı ayırt eder. */
+  session_id?: string;
   title: string;
   model: string;
   state: "working" | "idle" | string;
