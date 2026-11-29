@@ -155,6 +155,42 @@ pub fn play_wav_windows(wav_bytes: &[u8]) -> Result<(), String> {
     }
 }
 
+/// AGY statusline betiği (Unix). Aynı anda birden fazla AGY oturumu betiği çağırır: son yazan kazanmasın
+/// diye her konuşma ayrıca cache/statusline/<conversation_id>.json dosyasına yazılır. Geçici dosya
+/// süreç başınadır ($$), eşzamanlı çağrılar birbirini ezmez. `wrap` ise kullanıcının özgün komutu
+/// (agy-statusline-orig.txt) aynı girdiyle çalıştırılır ve çıktısı AGY'ye aktarılır.
+pub fn agy_hook_script_unix(wrap: bool) -> String {
+    let mut s = String::from(concat!(
+        "#!/bin/sh\n",
+        "D=\"$HOME/.gemini/antigravity-cli/cache\"\n",
+        "mkdir -p \"$D/statusline\"\n",
+        "T=\"$D/last_statusline.json\"\n",
+        "TMP=\"$T.$$\"\n",
+        "cat > \"$TMP\" || exit 0\n",
+        "cp \"$TMP\" \"$T\"\n",
+        "ID=$(sed -n 's/.*\"conversation_id\" *: *\"\\([0-9a-fA-F-]\\{36\\}\\)\".*/\\1/p' \"$TMP\" | head -n 1)\n",
+        "if [ -n \"$ID\" ]; then cp \"$TMP\" \"$D/statusline/$ID.json\"; fi\n",
+    ));
+    if wrap {
+        s.push_str("O=\"$HOME/.config/ydevdesk/agy-statusline-orig.txt\"\n");
+        s.push_str("if [ -s \"$O\" ]; then sh -c \"$(cat \"$O\")\" < \"$TMP\"; fi\n");
+    }
+    s.push_str("rm -f \"$TMP\"\n");
+    s
+}
+
+/// Kullanıcının kendi AGY statusline komutunu saran betiği yazar (yalnızca Unix); betik yolunu döner.
+#[cfg(unix)]
+pub fn write_agy_statusline_wrapper(home: &Path) -> Result<PathBuf, String> {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = home.join(".config").join("ydevdesk");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join("agy-statusline-wrap.sh");
+    std::fs::write(&path, agy_hook_script_unix(true)).map_err(|e| e.to_string())?;
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
 /// Writes the Antigravity statusLine hook script and returns the command string to invoke it.
 pub fn write_agy_statusline_hook(home: &Path) -> Result<String, String> {
     #[cfg(target_os = "windows")]
@@ -165,7 +201,13 @@ pub fn write_agy_statusline_hook(home: &Path) -> Result<String, String> {
         let hook_script = concat!(
             "$cacheDir = Join-Path $env:USERPROFILE \".gemini\\antigravity-cli\\cache\"\n",
             "New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null\n",
-            "$input | Out-File -FilePath (Join-Path $cacheDir \"last_statusline.json\") -Encoding utf8\n",
+            "$raw = $input | Out-String\n",
+            "$raw | Out-File -FilePath (Join-Path $cacheDir \"last_statusline.json\") -Encoding utf8\n",
+            "if ($raw -match '\"conversation_id\"\\s*:\\s*\"([0-9a-fA-F-]{36})\"') {\n",
+            "  $dir = Join-Path $cacheDir \"statusline\"\n",
+            "  New-Item -ItemType Directory -Force -Path $dir | Out-Null\n",
+            "  $raw | Out-File -FilePath (Join-Path $dir ($Matches[1] + \".json\")) -Encoding utf8\n",
+            "}\n",
         );
         std::fs::write(&hook_path, hook_script).map_err(|e| e.to_string())?;
         Ok(format!(
@@ -178,8 +220,8 @@ pub fn write_agy_statusline_hook(home: &Path) -> Result<String, String> {
         let hook_dir = home.join(".config").join("ydevdesk");
         std::fs::create_dir_all(&hook_dir).map_err(|e| e.to_string())?;
         let hook_path = hook_dir.join("agy-quota-hook.sh");
-        let hook_script = "#!/bin/sh\nmkdir -p \"$HOME/.gemini/antigravity-cli/cache\"\ncat > \"$HOME/.gemini/antigravity-cli/cache/last_statusline.json\"\n";
-        std::fs::write(&hook_path, hook_script).map_err(|e| e.to_string())?;
+        let hook_script = agy_hook_script_unix(false);
+        std::fs::write(&hook_path, &hook_script).map_err(|e| e.to_string())?;
 
         #[cfg(unix)]
         {
@@ -233,5 +275,31 @@ mod tests {
         assert!(find_binary("cmd").is_some());
 
         assert!(find_binary("__ydevdesk_nonexistent_binary_12345__").is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn wrapper_script_writes_per_conversation_and_passes_through() {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let home = std::env::temp_dir().join(format!("ydd_wrapsh_{}", std::process::id()));
+        std::fs::create_dir_all(home.join(".config/ydevdesk")).unwrap();
+        std::fs::write(home.join(".config/ydevdesk/agy-statusline-orig.txt"), "cat | tr a-z A-Z").unwrap();
+        let w = write_agy_statusline_wrapper(&home).unwrap();
+        for (id, body) in [
+            ("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "one"),
+            ("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", "two"),
+        ] {
+            let payload = format!(r#"{{"conversation_id":"{id}","x":"{body}"}}"#);
+            let mut c = Command::new("sh").arg(&w).env("HOME", &home).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+            c.stdin.take().unwrap().write_all(payload.as_bytes()).unwrap();
+            let out = c.wait_with_output().unwrap();
+            assert!(String::from_utf8_lossy(&out.stdout).contains(&body.to_uppercase()), "özgün komut çıktısı geçmeli");
+            let f = home.join(format!(".gemini/antigravity-cli/cache/statusline/{id}.json"));
+            assert!(std::fs::read_to_string(f).unwrap().contains(body));
+        }
+        let left: Vec<_> = std::fs::read_dir(home.join(".gemini/antigravity-cli/cache")).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        assert!(!left.iter().any(|n| n.contains(".json.")), "geçici dosya kalmamalı: {left:?}");
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

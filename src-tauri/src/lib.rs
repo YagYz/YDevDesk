@@ -39,6 +39,9 @@ pub fn run() {
                     let _ = window.set_icon(icon.clone());
                 }
             }
+            if let Some(home) = dirs::home_dir() {
+                agents_usage::refresh_managed_agy_hook(&home);
+            }
             knowledge::commands::start_background();
             Ok(())
         })
@@ -62,6 +65,9 @@ pub fn run() {
             agents::markdown::read_markdown_file,
             agents_usage::get_usage_analytics,
             agents_usage::enable_agy_quota_hook,
+            agents_usage::get_agy_hook_state,
+            agents_usage::wrap_agy_statusline,
+            agents_usage::unwrap_agy_statusline,
             agents_usage::enable_claude_quota_hook,
             homelab::fetch_homelab_notes,
             homelab::fetch_homelab_knowledge,

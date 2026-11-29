@@ -108,6 +108,24 @@ export default function AgentUsagePanel() {
   const [sourceKey, setSourceKey] = useState<SourceKey>("all");
   const [scope, setScope] = useState<"all" | "local">("all");
   const [enablingHook, setEnablingHook] = useState<"agy" | "claude" | null>(null);
+  // "custom": kullanıcının kendi AGY statusline komutu var ve YDevDesk'e bağlı değil.
+  const [agyHook, setAgyHook] = useState<"none" | "managed" | "wrapped" | "custom">("managed");
+  const [agyHookBusy, setAgyHookBusy] = useState(false);
+  useEffect(() => {
+    api.getAgyHookState().then(setAgyHook).catch(() => {});
+  }, []);
+  const toggleAgyWrap = async () => {
+    if (agyHookBusy) return;
+    setAgyHookBusy(true);
+    try {
+      await (agyHook === "wrapped" ? api.unwrapAgyStatusline() : api.wrapAgyStatusline());
+      setAgyHook(await api.getAgyHookState());
+    } catch (e) {
+      console.error("AGY statusline değiştirilemedi:", e);
+    } finally {
+      setAgyHookBusy(false);
+    }
+  };
 
   const otherDeviceCount = useMemo(
     () => Object.values(remoteSnapshots).filter((s) => s.device_id !== syncStatus?.device_id).length,
@@ -116,7 +134,7 @@ export default function AgentUsagePanel() {
   const effectiveUsage = scope === "all" && otherDeviceCount > 0 ? (combinedUsage ?? usage) : usage;
 
   // Aynı anda birden fazla ajan çalışıyorsa görünümleri sırayla döndür (üzerine gelince durur).
-  const views = useMemo(() => [...(agent.agents ?? [])].sort((a, b) => a.agent.localeCompare(b.agent)), [agent.agents]);
+  const views = useMemo(() => [...(agent.agents ?? [])].sort((a, b) => a.agent.localeCompare(b.agent) || (a.session_id ?? "").localeCompare(b.session_id ?? "")), [agent.agents]);
   const [rotIdx, setRotIdx] = useState(0);
   const [rotPaused, setRotPaused] = useState(false);
   useEffect(() => {
@@ -206,7 +224,7 @@ export default function AgentUsagePanel() {
     <PanelBody className="space-y-3">
       <div className="flex items-center gap-2 text-xs">
         <Bot className="w-4 h-4 text-[var(--accent)]" />
-        <span className="font-semibold truncate">{live.model}</span>
+        <span className="font-semibold truncate" title={current?.title || live.model}>{live.model}</span>
         {current && views.length > 1 && (
           <span className="flex items-center gap-1 shrink-0" title={`${views.length} ajan çalışıyor`}>
             <span className="rounded px-1 text-[10px] font-medium" style={{ color: AGENT_META[current.agent as "agy" | "claude" | "codex"]?.color ?? "var(--txt-muted)" }}>
@@ -214,7 +232,7 @@ export default function AgentUsagePanel() {
             </span>
             {views.map((v, i) => (
               <span
-                key={v.agent}
+                key={v.session_id ?? `${v.agent}-${i}`}
                 className="inline-block w-1 h-1 rounded-full"
                 style={{ background: i === rotIdx % views.length ? "var(--accent)" : "var(--txt-dim)" }}
               />
@@ -267,12 +285,29 @@ export default function AgentUsagePanel() {
             <Stat label="Maliyet" value={`$${live.session_cost.toFixed(3)}`} accent />
             <Stat label="Bağlam" value={contextValue} sub={contextSub} />
           </div>
+          {current?.title && <div className="truncate text-[10px] text-[var(--txt-muted)]" title={current.title}>{current.title}</div>}
           {current && <div className="truncate text-[10px] text-[var(--txt-dim)]" title={live.marquee_text}>{live.marquee_text}</div>}
 
           <div className="space-y-2.5">
             <Bar label="Bağlam kullanımı" percent={live.used_percentage} tone={live.used_percentage > 85 ? "warn" : "accent"} />
 
             <QuotaGroup label="AGY">
+              {agyHook === "custom" && (
+                <EnableRow
+                  text="Kendi AGY statusline'ın var: aynı anda çalışan oturumları ayırmak için YDevDesk'e bağla (komutun aynen çalışır, geri alınır)"
+                  button="Bağla"
+                  busy={agyHookBusy}
+                  onClick={toggleAgyWrap}
+                />
+              )}
+              {agyHook === "wrapped" && (
+                <div className="flex items-center justify-between text-[10px] text-[var(--txt-dim)] px-0.5">
+                  <span>Statusline'ın YDevDesk'e bağlı</span>
+                  <button onClick={toggleAgyWrap} disabled={agyHookBusy} className="underline hover:text-[var(--txt-main)] disabled:opacity-50">
+                    Geri al
+                  </button>
+                </div>
+              )}
               {agyConfigured ? (
                 <>
                   <Bar label="5 saatlik kota (kalan)" percent={agent.quota_5h_percent} tone={quotaTone(agent.quota_5h_percent)} />
