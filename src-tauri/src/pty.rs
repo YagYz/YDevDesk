@@ -32,6 +32,44 @@ fn sanitize_pty_cmd(cmd: &mut CommandBuilder) {
 }
 
 
+/// `a && b && c` zincirini `&&`siz PowerShell 5.1'de eşdeğer kısa devreli biçime çevirir:
+/// `a; if ($?) { b; if ($?) { c } }`. Böylece `pushd` başarısız olursa komut yanlış dizinde çalışmaz.
+fn ps_chain(cmd: &str) -> String {
+    let parts: Vec<&str> = cmd.split(" && ").collect();
+    let mut out = parts[parts.len() - 1].to_string();
+    for p in parts[..parts.len() - 1].iter().rev() {
+        out = format!("{}; if ($?) {{ {} }}", p, out);
+    }
+    out
+}
+
+/// Başlangıç komutunu çalıştırıp kabuğu açık bırakan argümanlar.
+/// POSIX: `-c "<komut>; exec $0"`. Windows kabukları `-c`/`exec`/`$0` bilmez:
+/// cmd.exe `/K`, PowerShell `-NoExit -Command` kullanır. Windows PowerShell 5.1
+/// `&&` desteklemediği için zincir `ps_chain` ile `if ($?)` biçimine çevrilir.
+pub(crate) fn init_shell_args(shell: &str, init_cmd: &str) -> Vec<String> {
+    let base = shell
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(shell)
+        .to_ascii_lowercase();
+    let base = base.strip_suffix(".exe").unwrap_or(&base);
+    match base {
+        "cmd" => vec!["/K".into(), init_cmd.to_string()],
+        "pwsh" | "powershell" => vec![
+            "-NoLogo".into(),
+            "-NoExit".into(),
+            "-Command".into(),
+            ps_chain(init_cmd),
+        ],
+        _ => vec![
+            "-c".into(),
+            format!("{}; exec \"$0\"", init_cmd),
+            shell.to_string(),
+        ],
+    }
+}
+
 /// Bilgi Ağı için terminale verilen ortam değişkenleri. MCP süreci bunları ajandan miras alır.
 /// Ajan adı `init_cmd`'nin ilk sözcüğünün taban adından çıkarılır; tanınmazsa `shell`.
 pub(crate) fn knowledge_env(session_id: &str, init_cmd: Option<&str>) -> Vec<(String, String)> {
@@ -92,9 +130,9 @@ pub fn start_pty(app: AppHandle, state: State<'_, TerminalState>, session_id: St
     }
 
     if let Some(initial_command) = &init_cmd {
-        cmd.arg("-c");
-        cmd.arg(format!("{}; exec \"$0\"", initial_command));
-        cmd.arg(&shell);
+        for a in init_shell_args(&shell, initial_command) {
+            cmd.arg(a);
+        }
     }
 
     let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
@@ -211,6 +249,22 @@ mod tests {
             let env = knowledge_env("s1", cmd);
             assert_eq!(env_get(&env, "YDEVDESK_AGENT").as_deref(), Some(want), "cmd={:?}", cmd);
         }
+    }
+
+    #[test]
+    fn init_args_per_shell() {
+        let c = "pushd \"C:\\p\" && claude --resume \"id\"";
+        assert_eq!(
+            init_shell_args("C:\\Windows\\System32\\cmd.exe", c),
+            vec!["/K".to_string(), c.to_string()]
+        );
+        let ps = init_shell_args("C:\\Program Files\\PowerShell\\7\\pwsh.exe", c);
+        assert_eq!(&ps[..3], ["-NoLogo", "-NoExit", "-Command"]);
+        assert_eq!(ps[3], "pushd \"C:\\p\"; if ($?) { claude --resume \"id\" }");
+        assert_eq!(ps_chain("claude"), "claude");
+        assert_eq!(ps_chain("a && b && c"), "a; if ($?) { b; if ($?) { c } }");
+        let sh = init_shell_args("/bin/zsh", "cd '/p' && claude");
+        assert_eq!(sh, vec!["-c", "cd '/p' && claude; exec \"$0\"", "/bin/zsh"]);
     }
 
     #[test]

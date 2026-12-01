@@ -12,6 +12,14 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "1.4.2",
+    title: "Windows'ta oturum devam ettirme düzeldi",
+    items: [
+      "Windows'ta Oturumlar sekmesinden \"devam et\" ve bypass ile devam et artık çalışır. Önceden PowerShell \"'&&' is not a valid statement separator\" hatası veriyordu.",
+      "Başlangıç komutu artık kabuğa göre çalıştırılır (PowerShell, pwsh, cmd). Klasöre geçiş başarısız olursa oturum yanlış dizinde başlatılmaz.",
+    ],
+  },
+  {
     version: "1.4.1",
     title: "Eşzamanlı ajan oturumları artık karışmıyor",
     link: KNOWLEDGE_DOCS_URL,
