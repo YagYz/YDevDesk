@@ -19,6 +19,7 @@ import type {
   SyncPushResult,
   SyncStatusInfo,
   ThemeManifest,
+  UserCommand,
   UpdateCheckResult,
   UsageAnalytics,
 } from "../types";
@@ -106,6 +107,8 @@ export const api = {
   removeTheme: (themeId: string) => invoke<void>("remove_theme", { themeId }),
   createSampleTheme: () => invoke<ThemeManifest>("create_sample_theme"),
   openThemesDir: () => invoke<string>("open_themes_dir"),
+  listUserCommands: () => invoke<UserCommand[]>("list_user_commands"),
+  openUserCommandsDir: () => invoke<string>("open_user_commands_dir"),
   readThemeImage: (themeId: string, image: string) => invoke<string>("read_theme_image", { themeId, image }),
   importThemeImage: (srcPath: string) => invoke<string>("import_theme_image", { srcPath }),
   saveCustomTheme: (theme: ThemeManifest, imageDir: string | null) =>

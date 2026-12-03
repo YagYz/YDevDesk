@@ -445,3 +445,14 @@ export type AgentApplyResult = {
   ok: boolean;
   message: string;
 };
+
+/** `~/.config/ydevdesk/commands/*.json` içinden gelen kullanıcı komutu (komut paleti). */
+export type UserCommand = {
+  id: string;
+  title: string;
+  subtitle: string;
+  keywords: string[];
+  group: string;
+  command: string;
+  new_terminal: boolean;
+};
