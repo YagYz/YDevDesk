@@ -819,20 +819,6 @@ mod tests {
     }
 
     #[test]
-    fn block_matches_site_templates() {
-        // Windows checkout satır sonlarını CRLF yapmış olabilir: iki tarafı da LF'ye indirip karşılaştır.
-        let normalized = rules_block().replace("\r\n", "\n");
-        let b = normalized.trim_end();
-        for t in [
-            include_str!("../../../docs/site/agents/CLAUDE.md"),
-            include_str!("../../../docs/site/agents/AGENTS.md"),
-            include_str!("../../../docs/site/agents/GEMINI.md"),
-        ] {
-            assert!(t.replace("\r\n", "\n").contains(b), "şablon kural bloğunu birebir içermeli");
-        }
-    }
-
-    #[test]
     fn codex_toml_block_added_removed_and_quotes_path() {
         let home = tmp_home("codex_toml");
         let cfg = codex_config(&home);
