@@ -63,6 +63,8 @@ curl -fsSL https://raw.githubusercontent.com/YagYz/YDevDesk/main/install.sh | ba
 ### 🎨 Tema Mimarisi
 - 5 yerleşik tema (`Deep Navy`, `Midnight Violet`, `Emerald Terminal`, `Amber Forge`, `Slate Light`).
 - `~/.config/ydevdesk/themes/<tema-id>.json` dosyaları ekleyerek kendi arayüz ve terminal renk paletinizi oluşturabilirsiniz.
+- Görselli temalar için klasör biçimi: `~/.config/ydevdesk/themes/<tema-id>/theme.json` + aynı klasörde görsel (png/jpg/webp/gif, ≤ 10 MB). İsteğe bağlı alanlar: `background` (`image`, `fit`, `blur`, `dim`), `opacity` (`surface`, `terminal`), `terminal_options` (`font_size`, `cursor_style`). Eski temalar değişmeden çalışır.
+- Ayarlar → Temalar düzenleyicisi kişisel ayarları (görsel, saydamlık, terminal) temanın üstüne bindirir; "Özel tema olarak kaydet" ile klasör teması olarak dışa yazılır.
 
 ### 🪟 Modüler Çalışma Alanları, Akıllı Terminal & Performans
 - **Akıllı Terminal:** `portable-pty` + `xterm.js`, otomatik gizlenen scrollbar, çok satırlı **Click-to-Cursor** (fareyle imleç taşıma) ve `Ctrl+Tab` sekme geçişi.
