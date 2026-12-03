@@ -1,6 +1,6 @@
 /** Sürüm notları: uygulamayla birlikte gelir (çevrimdışı çalışır, GitHub API sınırına takılmaz). En yeni sürüm başta. */
 
-export const KNOWLEDGE_DOCS_URL = "https://yagyz.github.io/YDevDesk/knowledge.html";
+export const KNOWLEDGE_DOCS_URL = "https://ydevdesk.yagizpesker.com/knowledge.html";
 
 export type ReleaseNote = {
   version: string;

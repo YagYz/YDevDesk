@@ -3,8 +3,8 @@ import { Check, ExternalLink, FolderOpen, Palette, Play, Plug, RefreshCw, Trash2
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { api } from "../lib/tauri";
 
-const THEMES_DOCS_URL = "https://yagyz.github.io/YDevDesk/docs.html#themes";
-const PLUGINS_DOCS_URL = "https://yagyz.github.io/YDevDesk/docs.html#plugins";
+const THEMES_DOCS_URL = "https://ydevdesk.yagizpesker.com/docs.html#themes";
+const PLUGINS_DOCS_URL = "https://ydevdesk.yagizpesker.com/docs.html#plugins";
 import { useSettings } from "../context/SettingsContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { applyTheme } from "../lib/themes";
@@ -56,7 +56,7 @@ export function ThemesSettingsTab({
             onClick={() => openUrl(THEMES_DOCS_URL).catch(() => {})}
             className="inline-flex items-center gap-0.5 text-[var(--accent)] hover:underline cursor-pointer"
           >
-            yagyz.github.io/YDevDesk/docs.html
+            ydevdesk.yagizpesker.com/docs.html
             <ExternalLink className="w-2.5 h-2.5" />
           </button>
         </p>
@@ -184,7 +184,7 @@ export function PluginsSettingsTab({ onCloseModal }: { onCloseModal: () => void 
             onClick={() => openUrl(PLUGINS_DOCS_URL).catch(() => {})}
             className="inline-flex items-center gap-0.5 text-[var(--accent)] hover:underline cursor-pointer"
           >
-            yagyz.github.io/YDevDesk/docs.html
+            ydevdesk.yagizpesker.com/docs.html
             <ExternalLink className="w-2.5 h-2.5" />
           </button>
         </p>
@@ -215,7 +215,7 @@ export function PluginsSettingsTab({ onCloseModal }: { onCloseModal: () => void 
             onClick={() => openUrl(PLUGINS_DOCS_URL).catch(() => {})}
             className="text-[var(--accent)] hover:underline cursor-pointer"
           >
-            yagyz.github.io/YDevDesk/docs.html
+            ydevdesk.yagizpesker.com/docs.html
           </button>{" "}
           dokümantasyonuna bakabilirsin.
         </div>

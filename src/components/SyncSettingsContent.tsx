@@ -8,7 +8,7 @@ import { ErrorBanner } from "./ui";
 import { Modal } from "./Modal";
 import type { DeviceFlowStart } from "../types";
 
-const SYNC_DOCS_URL = "https://yagyz.github.io/YDevDesk/sync.html";
+const SYNC_DOCS_URL = "https://ydevdesk.yagizpesker.com/sync.html";
 const HIDE_SYNC_LAUNCH_KEY = "ydevdesk_hide_sync_setup_on_launch";
 
 export function shouldShowSyncSetupOnLaunch(): boolean {
