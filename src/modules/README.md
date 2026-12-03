@@ -34,3 +34,26 @@ Modül bileşeninizde `useModuleSDK("my_module")` kullanın:
 - `sdk.storage.get / set` — modüle özel izole `localStorage`
 - `sdk.connections.projectRoots` — Ayarlar'daki proje dizinleri
 - `useVisibilityPoll(fn, ms)` — pencere gizliyken otomatik duran polling
+
+## 3. Komut Paletine (Ctrl+K) Komut Ekleyin
+
+Manifest'e `commands` eklemek modülün komutlarını palette aratılabilir yapar. Fonksiyon palet her açıldığında çağrılır ve modülün SDK'sını alır:
+
+```ts
+const manifest: ModuleManifest = {
+  // ...
+  commands: (sdk) => [
+    {
+      id: "status",
+      title: "Git: durumu göster",
+      keywords: ["değişiklik", "diff"],
+      run: () => sdk.terminal.run("git status"),
+    },
+  ],
+};
+```
+
+Palet önekleri: önek yok = arama, `>` terminal komutu, `+` YDevHub notu, `~` bilgi ağı kaydı, `@` açık paneller.
+
+Kod yazmadan komut eklemek için `~/.config/ydevdesk/commands/*.json` içine `{ "title", "command", "subtitle?", "keywords?", "group?", "new_terminal?" }` nesnesi (veya bunların dizisini) bırakın. Dosya başına en çok 64 KB, toplam 200 komut okunur.
+

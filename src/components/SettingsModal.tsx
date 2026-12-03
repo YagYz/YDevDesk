@@ -25,6 +25,7 @@ import { AgentSetupContent } from "./AgentSetupModal";
 import { KnowledgeSettingsContent } from "./KnowledgeSettingsContent";
 import { SyncSettingsContent } from "./SyncSettingsContent";
 import { PluginsSettingsTab, ThemesSettingsTab } from "./ThemesPluginsTabs";
+import { UserCommandsSection } from "./UserCommandsSection";
 import { MODULES } from "../panels/registry";
 import { CONNECTION_TYPES, hasConnection, newId } from "../lib/settings";
 import { playChime } from "../lib/sound";
@@ -326,6 +327,8 @@ export function SettingsModal({ onClose, initialTab = "connections" }: { onClose
                 <Plus className="w-3 h-3" /> Ön ayar ekle
               </button>
             </section>
+
+            <UserCommandsSection />
           </div>
         )}
 

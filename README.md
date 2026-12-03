@@ -7,7 +7,7 @@
 
 **YDevDesk**, yapay zeka kodlama ajanlarını (**Antigravity / AGY**, **Claude Code**, **OpenAI Codex**), yerel PTY terminallerini, çalışma zamanı eklentilerini (**Plugins**), özel temaları ve isteğe bağlı Homelab servislerini (**YDevHub**, **YNetMon**, **Git**) tek bir modüler masaüstü komuta merkezinde birleştiren **Tauri v2 (Rust) + React 19 + Dockview** uygulamasıdır.
 
-🌐 **Web Sitesi:** [yagyz.github.io/YDevDesk](https://yagyz.github.io/YDevDesk/) · 🧠 **Bilgi Ağı:** [Rehber](https://yagyz.github.io/YDevDesk/knowledge.html) · 📚 **Dokümantasyon:** [Docs](https://yagyz.github.io/YDevDesk/docs.html) · 🔒 **Gizlilik & Çerezler:** [Privacy](https://yagyz.github.io/YDevDesk/privacy.html)
+🌐 **Web Sitesi:** [ydevdesk.yagizpesker.com](https://ydevdesk.yagizpesker.com/) · 🧠 **Bilgi Ağı:** [Rehber](https://ydevdesk.yagizpesker.com/knowledge.html) · 📚 **Dokümantasyon:** [Docs](https://ydevdesk.yagizpesker.com/docs.html) · 🔒 **Gizlilik & Çerezler:** [Privacy](https://ydevdesk.yagizpesker.com/privacy.html)
 
 ![YDevDesk Çalışma Alanı](docs/screenshots/workspace-v12.png)
 
@@ -36,7 +36,7 @@ curl -fsSL https://raw.githubusercontent.com/YagYz/YDevDesk/main/install.sh | ba
 | Platform | Kurulum Yöntemi | Komut |
 |---|---|---|
 | **Arch / CachyOS** | Tek Komut (`install.sh`) | `curl -fsSL https://raw.githubusercontent.com/YagYz/YDevDesk/main/install.sh \| bash` |
-| **Debian / Ubuntu (APT)** | Resmi YDevDesk APT Deposu | `echo 'deb [trusted=yes] https://yagyz.github.io/YDevDesk/apt ./' \| sudo tee /etc/apt/sources.list.d/ydevdesk.list && sudo apt update && sudo apt install -y ydevdesk` |
+| **Debian / Ubuntu (APT)** | Resmi YDevDesk APT Deposu | `echo 'deb [trusted=yes] https://ydevdesk.yagizpesker.com/apt ./' \| sudo tee /etc/apt/sources.list.d/ydevdesk.list && sudo apt update && sudo apt install -y ydevdesk` |
 | **Linux (Genel)** | AppImage | `chmod +x ydevdesk_*.AppImage && WEBKIT_DISABLE_DMABUF_RENDERER=1 ./ydevdesk_*.AppImage` |
 | **macOS (Apple Silicon / Intel)** | `.dmg` | Uygulamayı `/Applications` içine taşıyıp ilk açılışta `xattr -cr /Applications/ydevdesk.app` çalıştırın |
 | **Windows (10 / 11)** | NSIS Kurulum Sihirbazı (`.exe` / `.msi`) | [Son sürümden](https://github.com/YagYz/YDevDesk/releases/latest) `*-setup.exe` dosyasını kurun |
@@ -58,11 +58,13 @@ curl -fsSL https://raw.githubusercontent.com/YagYz/YDevDesk/main/install.sh | ba
 ### 🧩 Çalışma Zamanı Eklenti (Plugin) Sistemi
 - Kaynak kodu derlemeden `~/.config/ydevdesk/plugins/<plugin-id>/` klasörüne `plugin.json` + `index.html` bırakarak kendi panellerinizi ekleyin.
 - Eklentiler `iframe sandbox="allow-scripts"` içinde izole çalışır ve izinli `window.YDevDesk` SDK köprüsü (`runInTerminal`, `openMarkdown`, `notify`, `storage`) ile etkileşir.
-- Ayrıntılı örnekler ve şema için [Dokümantasyon → Eklenti Geliştirme](docs/site/docs.html#plugins).
+- Ayrıntılı örnekler ve şema için [Dokümantasyon → Eklenti Geliştirme](https://ydevdesk.yagizpesker.com/docs.html#plugins).
 
 ### 🎨 Tema Mimarisi
 - 5 yerleşik tema (`Deep Navy`, `Midnight Violet`, `Emerald Terminal`, `Amber Forge`, `Slate Light`).
 - `~/.config/ydevdesk/themes/<tema-id>.json` dosyaları ekleyerek kendi arayüz ve terminal renk paletinizi oluşturabilirsiniz.
+- Görselli temalar için klasör biçimi: `~/.config/ydevdesk/themes/<tema-id>/theme.json` + aynı klasörde görsel (png/jpg/webp/gif, ≤ 10 MB). İsteğe bağlı alanlar: `background` (`image`, `fit`, `blur`, `dim`), `opacity` (`surface`, `terminal`), `terminal_options` (`font_size`, `cursor_style`). Eski temalar değişmeden çalışır.
+- Ayarlar → Temalar düzenleyicisi kişisel ayarları (görsel, saydamlık, terminal) temanın üstüne bindirir; "Özel tema olarak kaydet" ile klasör teması olarak dışa yazılır.
 
 ### 🪟 Modüler Çalışma Alanları, Akıllı Terminal & Performans
 - **Akıllı Terminal:** `portable-pty` + `xterm.js`, otomatik gizlenen scrollbar, çok satırlı **Click-to-Cursor** (fareyle imleç taşıma) ve `Ctrl+Tab` sekme geçişi.

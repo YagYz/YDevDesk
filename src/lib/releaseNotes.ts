@@ -1,6 +1,7 @@
 /** Sürüm notları: uygulamayla birlikte gelir (çevrimdışı çalışır, GitHub API sınırına takılmaz). En yeni sürüm başta. */
 
-export const KNOWLEDGE_DOCS_URL = "https://yagyz.github.io/YDevDesk/knowledge.html";
+export const SITE_URL = "https://ydevdesk.yagizpesker.com";
+export const KNOWLEDGE_DOCS_URL = `${SITE_URL}/knowledge.html`;
 
 export type ReleaseNote = {
   version: string;
@@ -11,6 +12,20 @@ export type ReleaseNote = {
 };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "1.5.0",
+    title: "Modüler temalar, Ctrl+K komut paleti ve yeni site adresi",
+    link: SITE_URL,
+    items: [
+      "Temalar artık sadece renk değil: arkaplan görseli (sığdırma, blur, karartma), panel ve terminal saydamlığı, terminal paleti, yazı boyutu ve imleç stili. Ayarlar → Temalar altındaki düzenleyicide canlı önizlenir.",
+      "Kişisel ayarların temanın üstüne biner, tema dosyasına dokunmaz. \"Temaya sıfırla\" hepsini geri alır. \"Özel tema olarak kaydet\" görünümü ~/.config/ydevdesk/themes/<ad>/ klasörüne (theme.json + görsel) yazar.",
+      "Dışarıdan tema ekleme aynen sürer: ~/.config/ydevdesk/themes/ içine <id>.json ya da görselli <id>/theme.json koy. Yeni alanlar (background, opacity, terminal_options) isteğe bağlıdır, eski temalar olduğu gibi çalışır. Görsel png/jpg/webp/gif, en çok 10 MB ve tema klasörünün içinde olmalı.",
+      "Ctrl+K artık gerçek bir komut paleti: önek yazmadan komut, panel, tema, ayar, çalışma alanı ve eklenti ara; ↑↓ ve Enter ile çalıştır. Önekler: > terminal komutu, + YDevHub notu, ~ bilgi ağı kaydı, @ açık panellere git. Son kullandıkların üstte çıkar.",
+      "Modüller manifestlerindeki commands alanıyla palete komut ekleyebilir. Kod yazmadan eklemek için ~/.config/ydevdesk/commands/ içine { title, command, subtitle, keywords, group, new_terminal } alanlı bir .json (nesne ya da dizi) bırak; Ayarlar → Komutlar altında klasörü açabilirsin. Çalışma dizini desteklenmiyor, gerekirse komuta cd ekle.",
+      "Site GitHub Pages'ten ydevdesk.yagizpesker.com adresine taşındı. Uygulamadaki dokümantasyon bağlantıları yeni adrese gider.",
+      "APT deposu da taşındı. Debian/Ubuntu kullanıyorsan eski adres artık güncellenmeyecek; kaynağı değiştir: echo 'deb [trusted=yes] https://ydevdesk.yagizpesker.com/apt ./' | sudo tee /etc/apt/sources.list.d/ydevdesk.list && sudo apt update && sudo apt install -y ydevdesk",
+    ],
+  },
   {
     version: "1.4.2",
     title: "Windows'ta oturum devam ettirme düzeldi",

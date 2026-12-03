@@ -418,9 +418,22 @@ export default function Workspace() {
       deleteSavedWorkspace,
       openKnowledge: setKnowledgeItem,
       openOmniBar: () => setShowOmni(true),
+      listPanels: () =>
+        (apiRef.current?.panels ?? []).map((p) => ({ id: p.id, title: p.api.title ?? p.id, component: p.api.component })),
+      focusPanel: (id) => apiRef.current?.getPanel(id)?.api.setActive(),
+      openSettings: (tab) => setSettingsTab((tab as SettingsTab | undefined) ?? "connections"),
+      restoreClosedPanel: () => {
+        const dock = apiRef.current;
+        if (!dock) return false;
+        const ok = panelHistory.restoreClosedPanel(dock, 0, (v) => {
+          restoringRef.current = v;
+        });
+        if (ok) syncOpen();
+        return ok;
+      },
       openAgentSetup: () => setShowAgentSetup(true),
     }),
-    [openTerminal, openMarkdown, openPlugin, runInTerminal, toggleModule, openIds, resetLayout, workspaces, saveCurrentWorkspace, loadSavedWorkspace, deleteSavedWorkspace],
+    [openTerminal, openMarkdown, openPlugin, runInTerminal, toggleModule, openIds, resetLayout, workspaces, saveCurrentWorkspace, loadSavedWorkspace, deleteSavedWorkspace, syncOpen],
   );
 
 

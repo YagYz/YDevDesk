@@ -20,6 +20,13 @@ export type WorkspaceActions = {
   deleteSavedWorkspace: (id: string) => void;
   openKnowledge: (kb: Knowledge) => void;
   openOmniBar: () => void;
+  /** Dockview'daki açık panellerin özeti (komut paleti `@` modu için). */
+  listPanels: () => { id: string; title: string; component: string }[];
+  focusPanel: (id: string) => void;
+  /** Ayarlar penceresini verilen sekmede açar (varsayılan: bağlantılar). */
+  openSettings: (tab?: string) => void;
+  /** En son kapanan paneli geri açar; geri açılacak bir şey yoksa false. */
+  restoreClosedPanel: () => boolean;
   openAgentSetup: () => void;
 };
 

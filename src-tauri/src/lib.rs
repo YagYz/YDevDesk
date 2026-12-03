@@ -17,6 +17,7 @@ mod pty;
 mod sync;
 mod themes;
 mod updater;
+mod user_commands;
 mod window_notify;
 
 pub(crate) use config::{write_private_file, ydevdesk_config_dir};
@@ -109,6 +110,12 @@ pub fn run() {
             themes::remove_theme,
             themes::create_sample_theme,
             themes::open_themes_dir,
+            user_commands::list_user_commands,
+            user_commands::open_user_commands_dir,
+            themes::read_theme_image,
+            themes::import_theme_image,
+            themes::clear_user_theme_image,
+            themes::save_custom_theme,
             knowledge::commands::knowledge_get_settings,
             knowledge::commands::knowledge_save_settings,
             knowledge::commands::knowledge_list,

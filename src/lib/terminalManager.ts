@@ -5,7 +5,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { friendlyErrorMessage } from "./errors";
 
-const THEME = {
+export const DEFAULT_TERMINAL_COLORS: Record<string, string> = {
   background: "#06090e",
   foreground: "#f0f6fc",
   cursor: "#00d2ff",
@@ -28,6 +28,16 @@ const THEME = {
   brightWhite: "#ffffff",
 };
 
+/** `#rgb`/`#rrggbb` rengi verilen alfa ile rgba()'ya çevirir; başka biçimlere dokunmaz. */
+export function withAlpha(color: string, alpha: number): string {
+  if (alpha >= 1) return color;
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim());
+  if (!m) return color;
+  const h = m[1].length === 3 ? m[1].split("").map((c) => c + c).join("") : m[1];
+  const n = parseInt(h, 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
 const FONT =
   '"JetBrainsMono Nerd Font", "JetBrainsMono Nerd Font Mono", "MesloLGS Nerd Font", "JetBrains Mono", Menlo, Monaco, monospace';
 
@@ -47,13 +57,29 @@ type Entry = {
  */
 class TerminalManager {
   private entries = new Map<string, Entry>();
-  private currentTheme: Record<string, string> = { ...THEME };
+  private currentTheme: Record<string, string> = { ...DEFAULT_TERMINAL_COLORS };
+  private fontSize = 13;
+  private cursorStyle: "block" | "underline" | "bar" = "block";
 
-  applyTheme(overrides?: Record<string, string>): void {
-    this.currentTheme = { ...THEME, ...(overrides ?? {}) };
-    for (const entry of this.entries.values()) {
-      if (!entry.disposed) {
-        entry.term.options.theme = this.currentTheme;
+  /** Renkleri varsayılan palet üstüne bindirir; arkaplan opaklığı rgba'ya çevrilerek uygulanır. */
+  applyTheme(cfg: {
+    colors?: Record<string, string>;
+    opacity?: number;
+    fontSize?: number;
+    cursorStyle?: "block" | "underline" | "bar";
+  }): void {
+    const merged = { ...DEFAULT_TERMINAL_COLORS, ...(cfg.colors ?? {}) };
+    merged.background = withAlpha(merged.background, cfg.opacity ?? 1);
+    this.currentTheme = merged;
+    this.fontSize = cfg.fontSize ?? 13;
+    this.cursorStyle = cfg.cursorStyle ?? "block";
+    for (const [id, entry] of this.entries) {
+      if (entry.disposed) continue;
+      entry.term.options.theme = this.currentTheme;
+      entry.term.options.cursorStyle = this.cursorStyle;
+      if (entry.term.options.fontSize !== this.fontSize) {
+        entry.term.options.fontSize = this.fontSize;
+        if (entry.opened) this.fit(id);
       }
     }
   }
@@ -160,7 +186,9 @@ class TerminalManager {
     const term = new Terminal({
       cursorBlink: true,
       fontFamily: FONT,
-      fontSize: 13,
+      fontSize: this.fontSize,
+      cursorStyle: this.cursorStyle,
+      allowTransparency: true,
       lineHeight: 1.25,
       allowProposedApi: true,
       scrollback: 2000,

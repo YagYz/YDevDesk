@@ -4,7 +4,36 @@ use serde::{Deserialize, Serialize};
 
 use crate::plugins::{is_safe_id, open_dir_in_file_manager};
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct ThemeBackground {
+    /// Tema klasörü içindeki görsel dosya adı (alt dizin / `..` yasak).
+    #[serde(default)]
+    pub image: Option<String>,
+    #[serde(default)]
+    pub fit: Option<String>,
+    #[serde(default)]
+    pub blur: Option<f64>,
+    #[serde(default)]
+    pub dim: Option<f64>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct ThemeOpacity {
+    #[serde(default)]
+    pub surface: Option<f64>,
+    #[serde(default)]
+    pub terminal: Option<f64>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct TerminalOptions {
+    #[serde(default)]
+    pub font_size: Option<f64>,
+    #[serde(default)]
+    pub cursor_style: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct ThemeManifest {
     pub id: String,
     pub name: String,
@@ -17,6 +46,12 @@ pub struct ThemeManifest {
     pub vars: HashMap<String, String>,
     #[serde(default)]
     pub terminal: Option<HashMap<String, String>>,
+    #[serde(default)]
+    pub background: Option<ThemeBackground>,
+    #[serde(default)]
+    pub opacity: Option<ThemeOpacity>,
+    #[serde(default)]
+    pub terminal_options: Option<TerminalOptions>,
 }
 
 fn themes_root_dir() -> PathBuf {
@@ -59,6 +94,7 @@ pub(crate) fn builtin_themes() -> Vec<ThemeManifest> {
                 ("cursor", "#00d2ff"),
                 ("selectionBackground", "#1f3a56"),
             ])),
+            ..Default::default()
         },
         ThemeManifest {
             id: "midnight-violet".to_string(),
@@ -87,6 +123,7 @@ pub(crate) fn builtin_themes() -> Vec<ThemeManifest> {
                 ("cursor", "#a78bfa"),
                 ("selectionBackground", "#3e2d63"),
             ])),
+            ..Default::default()
         },
         ThemeManifest {
             id: "emerald-matrix".to_string(),
@@ -115,6 +152,7 @@ pub(crate) fn builtin_themes() -> Vec<ThemeManifest> {
                 ("cursor", "#10b981"),
                 ("selectionBackground", "#214d38"),
             ])),
+            ..Default::default()
         },
         ThemeManifest {
             id: "amber-forge".to_string(),
@@ -143,6 +181,7 @@ pub(crate) fn builtin_themes() -> Vec<ThemeManifest> {
                 ("cursor", "#f59e0b"),
                 ("selectionBackground", "#523b24"),
             ])),
+            ..Default::default()
         },
         ThemeManifest {
             id: "slate-light".to_string(),
@@ -171,6 +210,7 @@ pub(crate) fn builtin_themes() -> Vec<ThemeManifest> {
                 ("cursor", "#0284c7"),
                 ("selectionBackground", "#bae6fd"),
             ])),
+            ..Default::default()
         },
     ]
 }
@@ -183,7 +223,15 @@ pub fn list_themes() -> Vec<ThemeManifest> {
     if let Ok(entries) = std::fs::read_dir(&root) {
         let mut custom = Vec::new();
         for entry in entries.flatten() {
-            let path = entry.path();
+            let mut path = entry.path();
+            if path.is_dir() {
+                // Klasör teması: <id>/theme.json (+ görsel). `_user` kullanıcı görseli için ayrılmıştır.
+                let name = entry.file_name().to_string_lossy().to_string();
+                if !is_safe_id(&name) || name == USER_DIR {
+                    continue;
+                }
+                path = path.join("theme.json");
+            }
             if !path.is_file() {
                 continue;
             }
@@ -215,6 +263,17 @@ pub fn remove_theme(theme_id: String) -> Result<(), String> {
         return Err("Geçersiz tema kimliği.".to_string());
     }
     let root = themes_root_dir();
+    let dir_target = root.join(&theme_id);
+    if dir_target.is_dir() && theme_id != USER_DIR {
+        let canon_root =
+            std::fs::canonicalize(&root).map_err(|e| format!("Tema dizini bulunamadı: {}", e))?;
+        let canon_dir = std::fs::canonicalize(&dir_target)
+            .map_err(|e| format!("Tema klasörü doğrulanamadı: {}", e))?;
+        if !canon_dir.starts_with(&canon_root) || canon_dir == canon_root {
+            return Err("İzin verilmeyen tema yolu.".to_string());
+        }
+        return std::fs::remove_dir_all(&canon_dir).map_err(|e| format!("Tema silinemedi: {}", e));
+    }
     let target = root.join(format!("{}.json", theme_id));
     if !target.exists() {
         return Ok(());
@@ -261,12 +320,171 @@ pub fn create_sample_theme() -> Result<ThemeManifest, String> {
             ("cursor", "#f43f5e"),
             ("selectionBackground", "#5c274e"),
         ])),
+        opacity: Some(ThemeOpacity { surface: Some(1.0), terminal: Some(1.0) }),
+        terminal_options: Some(TerminalOptions { font_size: Some(13.0), cursor_style: Some("block".to_string()) }),
+        ..Default::default()
     };
 
     let json = serde_json::to_string_pretty(&theme).map_err(|e| format!("JSON hatası: {}", e))?;
     std::fs::write(root.join("cyber-rose.json"), json)
         .map_err(|e| format!("Tema dosyası yazılamadı: {}", e))?;
 
+    Ok(theme)
+}
+
+const USER_DIR: &str = "_user";
+const MAX_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
+
+fn image_mime(name: &str) -> Option<&'static str> {
+    match name.rsplit('.').next()?.to_ascii_lowercase().as_str() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "webp" => Some("image/webp"),
+        "gif" => Some("image/gif"),
+        _ => None,
+    }
+}
+
+fn is_safe_file_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 128
+        && !name.starts_with('.')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
+}
+
+fn base64_encode(data: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for c in data.chunks(3) {
+        let n = (u32::from(c[0]) << 16)
+            | (u32::from(*c.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*c.get(2).unwrap_or(&0));
+        out.push(T[(n >> 18) as usize & 63] as char);
+        out.push(T[(n >> 12) as usize & 63] as char);
+        out.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
+    }
+    out
+}
+
+/// Tema klasöründeki (veya `_user`) görseli doğrulayıp `data:` URL olarak döndürür.
+#[tauri::command]
+pub fn read_theme_image(theme_id: String, image: String) -> Result<String, String> {
+    if !is_safe_id(&theme_id) || !is_safe_file_name(&image) {
+        return Err("Geçersiz tema veya dosya adı.".to_string());
+    }
+    let mime = image_mime(&image).ok_or("Desteklenmeyen görsel türü (png/jpg/webp/gif).")?;
+    let root = themes_root_dir();
+    let canon_root =
+        std::fs::canonicalize(&root).map_err(|e| format!("Tema dizini bulunamadı: {}", e))?;
+    let canon = std::fs::canonicalize(root.join(&theme_id).join(&image))
+        .map_err(|e| format!("Görsel bulunamadı: {}", e))?;
+    if !canon.starts_with(&canon_root) || !canon.is_file() {
+        return Err("İzin verilmeyen görsel yolu.".to_string());
+    }
+    let len = std::fs::metadata(&canon).map_err(|e| e.to_string())?.len();
+    if len > MAX_IMAGE_BYTES {
+        return Err("Görsel 10 MB sınırını aşıyor.".to_string());
+    }
+    let bytes = std::fs::read(&canon).map_err(|e| format!("Görsel okunamadı: {}", e))?;
+    Ok(format!("data:{};base64,{}", mime, base64_encode(&bytes)))
+}
+
+/// Kullanıcının seçtiği görseli `themes/_user/` altına kopyalar; dosya adını döndürür.
+#[tauri::command]
+pub fn import_theme_image(src_path: String) -> Result<String, String> {
+    let src = PathBuf::from(src_path.trim().trim_matches('"'));
+    let ext = src
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .ok_or("Dosya uzantısı yok.")?;
+    let fname = format!("background.{}", ext);
+    image_mime(&fname).ok_or("Desteklenmeyen görsel türü (png/jpg/webp/gif).")?;
+    let meta = std::fs::metadata(&src).map_err(|e| format!("Görsel bulunamadı: {}", e))?;
+    if !meta.is_file() {
+        return Err("Seçilen yol bir dosya değil.".to_string());
+    }
+    if meta.len() > MAX_IMAGE_BYTES {
+        return Err("Görsel 10 MB sınırını aşıyor.".to_string());
+    }
+    let dir = themes_root_dir().join(USER_DIR);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Klasör oluşturulamadı: {}", e))?;
+    // Eski arkaplan dosyalarını temizle (uzantı değişmiş olabilir)
+    if let Ok(rd) = std::fs::read_dir(&dir) {
+        for e in rd.flatten() {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+    std::fs::copy(&src, dir.join(&fname)).map_err(|e| format!("Görsel kopyalanamadı: {}", e))?;
+    Ok(fname)
+}
+
+/// `themes/_user/` altındaki kullanıcı görselini siler.
+#[tauri::command]
+pub fn clear_user_theme_image() -> Result<(), String> {
+    let dir = themes_root_dir().join(USER_DIR);
+    if dir.is_dir() {
+        std::fs::remove_dir_all(&dir).map_err(|e| format!("Silinemedi: {}", e))?;
+    }
+    Ok(())
+}
+
+/// Düzenleyicideki etkin görünümü `themes/<id>/` klasör teması olarak kaydeder (dışarıdan eklenen temalarla aynı biçim).
+/// `image_dir`: manifest'te görsel varsa dosyanın kopyalanacağı kaynak klasör (`_user` veya mevcut tema id'si).
+#[tauri::command]
+pub fn save_custom_theme(mut theme: ThemeManifest, image_dir: Option<String>) -> Result<ThemeManifest, String> {
+    if !is_safe_id(&theme.id) || theme.id == USER_DIR {
+        return Err("Geçersiz tema kimliği (yalnızca harf, rakam, - ve _).".to_string());
+    }
+    if builtin_themes().iter().any(|t| t.id == theme.id) {
+        return Err("Bu kimlik yerleşik bir temaya ait.".to_string());
+    }
+    let root = themes_root_dir();
+    if root.join(&theme.id).exists() || root.join(format!("{}.json", theme.id)).exists() {
+        return Err("Bu kimlikte bir tema zaten var.".to_string());
+    }
+    theme.builtin = false;
+    if theme.author.is_empty() {
+        theme.author = "Özel".to_string();
+    }
+
+    let image = theme.background.as_ref().and_then(|b| b.image.clone());
+    let mut image_bytes: Option<(String, Vec<u8>)> = None;
+    if let Some(name) = image {
+        let src_id = image_dir.ok_or("Görsel için kaynak klasör belirtilmedi.")?;
+        if !is_safe_id(&src_id) || !is_safe_file_name(&name) || image_mime(&name).is_none() {
+            return Err("Geçersiz görsel adı veya kaynağı.".to_string());
+        }
+        let canon_root =
+            std::fs::canonicalize(&root).map_err(|e| format!("Tema dizini bulunamadı: {}", e))?;
+        let canon = std::fs::canonicalize(root.join(&src_id).join(&name))
+            .map_err(|e| format!("Görsel bulunamadı: {}", e))?;
+        if !canon.starts_with(&canon_root) || !canon.is_file() {
+            return Err("İzin verilmeyen görsel yolu.".to_string());
+        }
+        if std::fs::metadata(&canon).map_err(|e| e.to_string())?.len() > MAX_IMAGE_BYTES {
+            return Err("Görsel 10 MB sınırını aşıyor.".to_string());
+        }
+        let bytes = std::fs::read(&canon).map_err(|e| format!("Görsel okunamadı: {}", e))?;
+        image_bytes = Some((name, bytes));
+    }
+
+    let dir = root.join(&theme.id);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Tema klasörü oluşturulamadı: {}", e))?;
+    let write = || -> Result<(), String> {
+        if let Some((name, bytes)) = &image_bytes {
+            std::fs::write(dir.join(name), bytes).map_err(|e| format!("Görsel yazılamadı: {}", e))?;
+        }
+        let json = serde_json::to_string_pretty(&theme).map_err(|e| format!("JSON hatası: {}", e))?;
+        std::fs::write(dir.join("theme.json"), json).map_err(|e| format!("Tema yazılamadı: {}", e))
+    };
+    if let Err(e) = write() {
+        let _ = std::fs::remove_dir_all(&dir);
+        return Err(e);
+    }
     Ok(theme)
 }
 
@@ -292,5 +510,41 @@ mod tests {
         assert_eq!(deep.vars.get("--bg").map(String::as_str), Some("#06090e"));
         assert_eq!(deep.vars.get("--accent").map(String::as_str), Some("#00d2ff"));
         assert!(deep.terminal.is_some());
+    }
+
+    #[test]
+    fn test_base64_encode() {
+        assert_eq!(base64_encode(b""), "");
+        assert_eq!(base64_encode(b"f"), "Zg==");
+        assert_eq!(base64_encode(b"fo"), "Zm8=");
+        assert_eq!(base64_encode(b"foo"), "Zm9v");
+        assert_eq!(base64_encode(b"foob"), "Zm9vYg==");
+    }
+
+    #[test]
+    fn test_safe_file_name_rejects_traversal() {
+        assert!(is_safe_file_name("bg.png"));
+        assert!(!is_safe_file_name("../bg.png"));
+        assert!(!is_safe_file_name("a/b.png"));
+        assert!(!is_safe_file_name(".hidden.png"));
+        assert!(image_mime("x.svg").is_none());
+        assert_eq!(image_mime("x.JPG"), Some("image/jpeg"));
+    }
+
+    #[test]
+    fn test_legacy_manifest_parses() {
+        let t: ThemeManifest =
+            serde_json::from_str(r##"{"id":"a","name":"A","vars":{"--bg":"#000"}}"##).unwrap();
+        assert!(t.background.is_none() && t.opacity.is_none());
+    }
+
+    #[test]
+    fn test_save_custom_theme_rejects_bad_ids() {
+        let mut t = ThemeManifest { id: "../x".into(), name: "x".into(), ..Default::default() };
+        assert!(save_custom_theme(t.clone(), None).is_err());
+        t.id = "deep-navy".into();
+        assert!(save_custom_theme(t.clone(), None).is_err());
+        t.id = USER_DIR.into();
+        assert!(save_custom_theme(t, None).is_err());
     }
 }

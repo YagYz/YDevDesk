@@ -1,26 +1,152 @@
-import { terminalManager } from "./terminalManager";
-import type { ThemeManifest } from "../types";
+import { api } from "./tauri";
+import { DEFAULT_TERMINAL_COLORS, terminalManager } from "./terminalManager";
+import type { ThemeBackground, ThemeManifest, ThemeOverrides } from "../types";
 
 export const DEFAULT_THEME_ID = "deep-navy";
+/** `themes/_user/` — kullanıcının override olarak seçtiği görselin klasörü. */
+export const USER_IMAGE_DIR = "_user";
 
-/** Seçili temanın CSS değişkenlerini belge köküne ve tüm açık terminallere uygular. */
-export function applyTheme(theme: ThemeManifest | undefined): void {
+/** Opaklıkla türetilen değişkenlerin ham renk karşılıkları (`--bg` → `--bg-base`). */
+const BASE_KEYS = new Set(["--bg", "--surface", "--surface-raised"]);
+
+export const MIN_OPACITY = 0.2;
+
+export type EffectiveTheme = {
+  background: { image: string | null; imageDir: string; fit: NonNullable<ThemeBackground["fit"]>; blur: number; dim: number };
+  surfaceOpacity: number;
+  terminalOpacity: number;
+  terminalColors: Record<string, string>;
+  fontSize: number;
+  cursorStyle: "block" | "underline" | "bar";
+};
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const num = (v: unknown, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
+
+/** Tema + kullanıcı override'larını tek bir etkin yapılandırmaya indirger (alan alan, override kazanır). */
+export function resolveEffective(theme: ThemeManifest, ov: ThemeOverrides | undefined): EffectiveTheme {
+  const tb = theme.background ?? {};
+  const ob = ov?.background ?? {};
+  // image: undefined → temanın görseli, null → görsel yok, string → kullanıcı görseli
+  let image: string | null = tb.image ?? null;
+  let imageDir = theme.id;
+  if (ob.image === null) image = null;
+  else if (typeof ob.image === "string" && ob.image) {
+    image = ob.image;
+    imageDir = USER_IMAGE_DIR;
+  }
+  const topt = { ...(theme.terminal_options ?? {}), ...(ov?.terminal_options ?? {}) };
+  return {
+    background: {
+      image,
+      imageDir,
+      fit: (ob.fit ?? tb.fit ?? "cover") as EffectiveTheme["background"]["fit"],
+      blur: clamp(num(ob.blur ?? tb.blur, 0), 0, 40),
+      dim: clamp(num(ob.dim ?? tb.dim, 0), 0, 0.9),
+    },
+    surfaceOpacity: clamp(num(ov?.opacity?.surface ?? theme.opacity?.surface, 1), MIN_OPACITY, 1),
+    terminalOpacity: clamp(num(ov?.opacity?.terminal ?? theme.opacity?.terminal, 1), MIN_OPACITY, 1),
+    terminalColors: { ...(theme.terminal ?? {}), ...(ov?.terminal ?? {}) },
+    fontSize: clamp(num(topt.font_size, 13), 8, 28),
+    cursorStyle: topt.cursor_style === "underline" || topt.cursor_style === "bar" ? topt.cursor_style : "block",
+  };
+}
+
+const imageCache = new Map<string, Promise<string>>();
+let imageGen = 0;
+
+function loadImage(dir: string, file: string, bust: boolean): Promise<string> {
+  const key = `${dir}/${file}`;
+  if (bust) imageCache.delete(key);
+  let p = imageCache.get(key);
+  if (!p) {
+    p = api.readThemeImage(dir, file);
+    p.catch(() => imageCache.delete(key));
+    imageCache.set(key, p);
+  }
+  return p;
+}
+
+/** Dosya değiştiğinde (aynı ad, yeni içerik) önbelleği düşürmek için. */
+export function invalidateThemeImage(): void {
+  imageCache.clear();
+}
+
+function ensureLayer(): { layer: HTMLDivElement; dim: HTMLDivElement } {
+  let layer = document.getElementById("ydesk-bg-layer") as HTMLDivElement | null;
+  if (!layer) {
+    layer = document.createElement("div");
+    layer.id = "ydesk-bg-layer";
+    layer.style.cssText = "position:fixed;z-index:-1;pointer-events:none;background-position:center;background-repeat:no-repeat;";
+    const dim = document.createElement("div");
+    dim.id = "ydesk-bg-dim";
+    dim.style.cssText = "position:fixed;inset:0;z-index:-1;pointer-events:none;background:#000;";
+    document.body.prepend(dim);
+    document.body.prepend(layer);
+  }
+  return { layer, dim: document.getElementById("ydesk-bg-dim") as HTMLDivElement };
+}
+
+function removeLayer(): void {
+  document.getElementById("ydesk-bg-layer")?.remove();
+  document.getElementById("ydesk-bg-dim")?.remove();
+}
+
+function paintBackground(eff: EffectiveTheme["background"], url: string): void {
+  const { layer, dim } = ensureLayer();
+  // blur kenarlarında şeffaf sızıntıyı gizlemek için katmanı taşır
+  const bleed = Math.ceil(eff.blur * 2);
+  layer.style.inset = `${-bleed}px`;
+  layer.style.backgroundImage = `url("${url}")`;
+  layer.style.backgroundSize = eff.fit === "tile" ? "auto" : eff.fit === "fill" ? "100% 100%" : eff.fit;
+  layer.style.backgroundRepeat = eff.fit === "tile" ? "repeat" : "no-repeat";
+  layer.style.filter = eff.blur > 0 ? `blur(${eff.blur}px)` : "none";
+  dim.style.opacity = String(eff.dim);
+}
+
+/**
+ * Seçili temayı + kullanıcı override'larını belge köküne, arkaplan katmanına ve açık terminallere uygular.
+ * Görsel yükleme asenkrondur; art arda çağrılarda yalnızca sonuncu geçerli olur.
+ */
+export function applyTheme(theme: ThemeManifest | undefined, overrides?: ThemeOverrides, opts?: { bustImage?: boolean }): void {
   if (!theme) return;
   const root = document.documentElement;
   for (const [key, val] of Object.entries(theme.vars)) {
-    if (key.startsWith("--")) {
-      root.style.setProperty(key, val);
-    }
+    if (!key.startsWith("--")) continue;
+    root.style.setProperty(BASE_KEYS.has(key) ? `${key}-base` : key, val);
   }
-  terminalManager.applyTheme(theme.terminal ?? undefined);
+  const eff = resolveEffective(theme, overrides);
+  root.style.setProperty("--surface-opacity", String(eff.surfaceOpacity));
+
+  terminalManager.applyTheme({
+    colors: eff.terminalColors,
+    opacity: eff.terminalOpacity,
+    fontSize: eff.fontSize,
+    cursorStyle: eff.cursorStyle,
+  });
+
+  const gen = ++imageGen;
+  if (!eff.background.image) {
+    removeLayer();
+    return;
+  }
+  loadImage(eff.background.imageDir, eff.background.image, !!opts?.bustImage)
+    .then((url) => {
+      if (gen === imageGen) paintBackground(eff.background, url);
+    })
+    .catch(() => {
+      if (gen === imageGen) removeLayer();
+    });
+}
+
+/** Terminal editörü için: temanın etkin terminal paleti (eksik anahtarlar varsayılandan). */
+export function effectiveTerminalPalette(theme: ThemeManifest, ov: ThemeOverrides | undefined): Record<string, string> {
+  return { ...DEFAULT_TERMINAL_COLORS, ...(theme.terminal ?? {}), ...(ov?.terminal ?? {}) };
 }
 
 /** Aktif CSS tema değişkenlerini sandboxed plugin iframe'ine enjekte etmek için CSS bloğu üretir. */
 export function buildThemeCssSnapshot(): string {
   const keys = [
-    "--bg",
-    "--surface",
-    "--surface-raised",
     "--border",
     "--border-glow",
     "--accent",
@@ -33,10 +159,16 @@ export function buildThemeCssSnapshot(): string {
     "--err",
   ];
   const style = getComputedStyle(document.documentElement);
-  const lines = keys
-    .map((k) => {
-      const v = style.getPropertyValue(k).trim();
-      return v ? `  ${k}: ${v};` : "";
+  // iframe'in arkasında görsel olmadığından opak (ham) renkler kullanılır
+  const lines = [
+    ["--bg", "--bg-base"],
+    ["--surface", "--surface-base"],
+    ["--surface-raised", "--surface-raised-base"],
+    ...keys.map((k) => [k, k]),
+  ]
+    .map(([name, source]) => {
+      const v = style.getPropertyValue(source).trim();
+      return v ? `  ${name}: ${v};` : "";
     })
     .filter(Boolean);
   return `:root {\n${lines.join("\n")}\n}\nhtml, body { margin: 0; padding: 0; background: var(--surface); color: var(--txt-main); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }`;
