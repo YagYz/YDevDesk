@@ -8,7 +8,8 @@ const PLUGINS_DOCS_URL = "https://ydevdesk.yagizpesker.com/docs.html#plugins";
 import { useSettings } from "../context/SettingsContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { applyTheme } from "../lib/themes";
-import type { AppSettings } from "../types";
+import { ThemeEditor } from "./ThemeEditor";
+import type { AppSettings, ThemeManifest } from "../types";
 
 export function ThemesSettingsTab({
   draft,
@@ -21,6 +22,14 @@ export function ThemesSettingsTab({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const selectedId = draft.theme_id || "deep-navy";
+
+  // Tema değişince terminal paleti override'ı temaya aittir, düşer; opaklık/arkaplan tercihi korunur.
+  const selectTheme = (t: ThemeManifest) => {
+    const { terminal: _drop, ...keep } = draft.theme_overrides ?? {};
+    onChange({ ...draft, theme_id: t.id, theme_overrides: keep });
+    applyTheme(t, keep);
+  };
+  const selectedTheme = themes.find((t) => t.id === selectedId);
 
   const handleRemove = async (id: string) => {
     setBusy(true);
@@ -91,15 +100,11 @@ export function ThemesSettingsTab({
               key={t.id}
               role="button"
               tabIndex={0}
-              onClick={() => {
-                onChange({ ...draft, theme_id: t.id });
-                applyTheme(t);
-              }}
+              onClick={() => selectTheme(t)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
-                  onChange({ ...draft, theme_id: t.id });
-                  applyTheme(t);
+                  selectTheme(t);
                 }
               }}
               className={`rounded-lg p-2.5 border transition-colors cursor-pointer ${
@@ -141,6 +146,8 @@ export function ThemesSettingsTab({
           );
         })}
       </div>
+
+      {selectedTheme && <ThemeEditor draft={draft} theme={selectedTheme} onChange={onChange} />}
 
       {notice && <p className="text-[11px] text-[var(--accent)]">{notice}</p>}
     </div>

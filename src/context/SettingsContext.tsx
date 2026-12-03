@@ -79,8 +79,8 @@ export function SettingsProvider({
     if (themes.length === 0) return;
     const targetId = settings.theme_id || DEFAULT_THEME_ID;
     const found = themes.find((t) => t.id === targetId) ?? themes.find((t) => t.id === DEFAULT_THEME_ID) ?? themes[0];
-    applyTheme(found);
-  }, [themes, settings.theme_id]);
+    applyTheme(found, settings.theme_overrides);
+  }, [themes, settings.theme_id, settings.theme_overrides]);
 
   const config = useMemo(() => deriveConfig(settings.connections), [settings.connections]);
   const projectRoots = useMemo(() => getProjectRoots(settings.connections), [settings.connections]);

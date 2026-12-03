@@ -231,6 +231,24 @@ export type PluginParams = {
   permissions: string[];
 };
 
+export type ThemeBackground = {
+  /** Tema klasörü (veya override'da `_user`) içindeki görsel dosya adı. */
+  image?: string | null;
+  fit?: "cover" | "contain" | "fill" | "tile" | null;
+  blur?: number | null;
+  dim?: number | null;
+};
+
+export type ThemeOpacity = {
+  surface?: number | null;
+  terminal?: number | null;
+};
+
+export type ThemeTerminalOptions = {
+  font_size?: number | null;
+  cursor_style?: "block" | "underline" | "bar" | null;
+};
+
 export type ThemeManifest = {
   id: string;
   name: string;
@@ -239,6 +257,17 @@ export type ThemeManifest = {
   builtin: boolean;
   vars: Record<string, string>;
   terminal?: Record<string, string> | null;
+  background?: ThemeBackground | null;
+  opacity?: ThemeOpacity | null;
+  terminal_options?: ThemeTerminalOptions | null;
+};
+
+/** Kullanıcının seçili temanın üstüne bindirdiği alan-alan ayarlar. `image: null` = görseli kaldır. */
+export type ThemeOverrides = {
+  background?: ThemeBackground;
+  opacity?: ThemeOpacity;
+  terminal?: Record<string, string>;
+  terminal_options?: ThemeTerminalOptions;
 };
 
 export type AppSettings = {
@@ -248,6 +277,7 @@ export type AppSettings = {
   quick_actions: CommandItem[];
   terminal_presets: TerminalPreset[];
   theme_id?: string;
+  theme_overrides?: ThemeOverrides;
 };
 
 export type UpdateCheckResult = {

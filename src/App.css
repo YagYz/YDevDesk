@@ -3,9 +3,14 @@
 @import "dockview-react/dist/styles/dockview.css";
 
 :root {
-  --bg: #06090e;
-  --surface: #0a111a;
-  --surface-raised: #0f1926;
+  /* Ham renkler (tema bunları yazar); --bg/--surface/--surface-raised bunlardan opaklıkla türetilir. */
+  --bg-base: #06090e;
+  --surface-base: #0a111a;
+  --surface-raised-base: #0f1926;
+  --surface-opacity: 1;
+  --bg: color-mix(in srgb, var(--bg-base) calc(var(--surface-opacity) * 100%), transparent);
+  --surface: color-mix(in srgb, var(--surface-base) calc(var(--surface-opacity) * 100%), transparent);
+  --surface-raised: color-mix(in srgb, var(--surface-raised-base) calc(var(--surface-opacity) * 100%), transparent);
   --border: #162638;
   --border-glow: #1f3a56;
   --accent: #00d2ff;
@@ -16,6 +21,10 @@
   --ok: #2ed573;
   --warn: #ffa502;
   --err: #ff6b81;
+}
+
+html {
+  background: var(--bg-base);
 }
 
 html,

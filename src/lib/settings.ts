@@ -87,11 +87,12 @@ export function normalizeSettings(saved: any, cfg: HomelabConfig, projectsRoot: 
       terminal_presets: Array.isArray(saved.terminal_presets) ? saved.terminal_presets : DEFAULT_TERMINAL_PRESETS,
       notifications: { ...DEFAULT_NOTIFICATIONS, ...(saved.notifications ?? {}) },
       theme_id: typeof saved.theme_id === "string" && saved.theme_id ? saved.theme_id : "deep-navy",
+      theme_overrides: saved.theme_overrides && typeof saved.theme_overrides === "object" ? saved.theme_overrides : {},
     };
   }
   const connections: Connection[] = [];
   if (cfg.ydevhub_url) connections.push({ id: newId(), name: "YDevHub", type: "ydevhub", url: cfg.ydevhub_url, key: cfg.ydevhub_key });
   if (cfg.ynetmon_url) connections.push({ id: newId(), name: "YNetMon", type: "ynetmon", url: cfg.ynetmon_url, key: cfg.ynetmon_key });
   if (projectsRoot) connections.push({ id: newId(), name: "Projeler", type: "projects-root", path: projectsRoot });
-  return { connections, disabled_modules: [], quick_actions: DEFAULT_QUICK_ACTIONS, terminal_presets: DEFAULT_TERMINAL_PRESETS, notifications: DEFAULT_NOTIFICATIONS, theme_id: "deep-navy" };
+  return { connections, disabled_modules: [], quick_actions: DEFAULT_QUICK_ACTIONS, terminal_presets: DEFAULT_TERMINAL_PRESETS, notifications: DEFAULT_NOTIFICATIONS, theme_id: "deep-navy", theme_overrides: {} };
 }
