@@ -7,10 +7,13 @@ export const BYPASS_FLAGS = {
 
 /** Başlangıç komutu bilinen bir ajanla başlıyorsa bypass bayraklı hâlini, değilse null döndürür. */
 export function bypassCommand(initCmd?: string): string | null {
-  const cmd = initCmd?.trim() ?? "";
+  const cmd = typeof initCmd === "string" ? initCmd.trim() : "";
   const bin = cmd.split(/\s+/)[0];
   if (!Object.prototype.hasOwnProperty.call(BYPASS_FLAGS, bin)) return null;
   const flag = BYPASS_FLAGS[bin as keyof typeof BYPASS_FLAGS];
-  if (cmd.split(/\s+/).includes(flag)) return cmd;
+  // Yalnızca ilk komutun argümanları: zincirdeki sonraki komutlar sayılmaz.
+  const args = cmd.split(/&&|\|\||;|\|/)[0].trim().split(/\s+/);
+  if (args.includes(flag) || (bin === "codex" && args.includes("--yolo"))) return cmd;
+  if (bin === "codex" && args.includes("--full-auto")) return null;
   return `${bin} ${flag}${cmd.slice(bin.length)}`;
 }

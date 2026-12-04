@@ -21,3 +21,19 @@ test("var olan bayrak tekrar eklenmez", () => {
 test("tanınmayan komutta null döner", () => {
   for (const v of [undefined, "", "htop", "claudex", "cd x && claude", "toString"]) assert.equal(bypassCommand(v), null);
 });
+
+test("codex kısa adı zaten bypass sayılır, çakışan bayrakta tuş çıkmaz", () => {
+  assert.equal(bypassCommand("codex --yolo"), "codex --yolo");
+  assert.equal(bypassCommand("codex --full-auto"), null);
+});
+
+test("zincirdeki sonraki komutun bayrağı sayılmaz", () => {
+  assert.equal(
+    bypassCommand("claude && echo --dangerously-skip-permissions"),
+    "claude --dangerously-skip-permissions && echo --dangerously-skip-permissions",
+  );
+});
+
+test("metin olmayan komutta null döner", () => {
+  assert.equal(bypassCommand(5 as unknown as string), null);
+});

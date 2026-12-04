@@ -67,6 +67,7 @@ export function TitleBar({ onSettings }: { onSettings: () => void }) {
                     type="button"
                     onClick={() => open(`${p.title} (Bypass)`, bypass)}
                     title="Tam yetkiyle (Bypass) başlat"
+                    aria-label={`${p.title}: tam yetkiyle (Bypass) başlat`}
                     className="shrink-0 p-1.5 rounded-lg text-[var(--txt-dim)] hover:bg-amber-500/15 hover:text-amber-300 cursor-pointer"
                   >
                     <Zap className="w-3.5 h-3.5" />
