@@ -36,7 +36,7 @@ curl -fsSL https://raw.githubusercontent.com/YagYz/YDevDesk/main/install.sh | ba
 | Platform | Kurulum Yöntemi | Komut |
 |---|---|---|
 | **Arch / CachyOS** | Tek Komut (`install.sh`) | `curl -fsSL https://raw.githubusercontent.com/YagYz/YDevDesk/main/install.sh \| bash` |
-| **Debian / Ubuntu (APT)** | Resmi YDevDesk APT Deposu | `echo 'deb [trusted=yes] https://ydevdesk.yagizpesker.com/apt ./' \| sudo tee /etc/apt/sources.list.d/ydevdesk.list && sudo apt update && sudo apt install -y ydevdesk` |
+| **Debian / Ubuntu** | `.deb` paketi | [Son sürümden](https://github.com/YagYz/YDevDesk/releases/latest) `*_amd64.deb` dosyasını indirip `sudo apt install ./ydevdesk_*_amd64.deb` |
 | **Linux (Genel)** | AppImage | `chmod +x ydevdesk_*.AppImage && WEBKIT_DISABLE_DMABUF_RENDERER=1 ./ydevdesk_*.AppImage` |
 | **macOS (Apple Silicon / Intel)** | `.dmg` | Uygulamayı `/Applications` içine taşıyıp ilk açılışta `xattr -cr /Applications/ydevdesk.app` çalıştırın |
 | **Windows (10 / 11)** | NSIS Kurulum Sihirbazı (`.exe` / `.msi`) | [Son sürümden](https://github.com/YagYz/YDevDesk/releases/latest) `*-setup.exe` dosyasını kurun |
@@ -106,9 +106,9 @@ curl -fsSL https://raw.githubusercontent.com/YagYz/YDevDesk/main/install.sh | ba
 ## 🛠️ Geliştirme ve Yerel Derleme
 
 ### Gereksinimler
-- **Node.js 20+** ve **npm**
+- **Node.js** `^20.19.0` veya `>=22.12.0` ve **npm**
 - **Rust (stable)** ve **Cargo**
-- **Linux sistem paketleri:** `libwebkit2gtk-4.1-dev`, `libappindicator3-dev`, `librsvg2-dev`, `patchelf`, `libssl-dev`
+- **Linux sistem paketleri:** `libwebkit2gtk-4.1-dev`, `build-essential`, `curl`, `wget`, `file`, `libxdo-dev`, `libssl-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`
 
 ### Çalıştırma & Test
 
