@@ -63,6 +63,8 @@ jobs:
           su - builder -c "cd /tmp/aur-repo && makepkg --printsrcinfo > .SRCINFO"
 
           cd /tmp/aur-repo
+          # Depo "builder" kullanıcısına devredildi; root git'in sahiplik kontrolüne takılmasın.
+          git config --global --add safe.directory /tmp/aur-repo
           git config user.name "YagYz"
           git config user.email "babalaraga@gmail.com"
           git add PKGBUILD .SRCINFO

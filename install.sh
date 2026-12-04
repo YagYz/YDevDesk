@@ -130,7 +130,13 @@ case "${DISTRO_ID} ${DISTRO_LIKE}" in
       TMP_DEB="/tmp/ydevdesk_${VERSION}_amd64.deb"
       info ".deb paketi indiriliyor..."
       curl -fL "$DEB_URL" -o "$TMP_DEB"
-      sudo apt-get update -qq
+      # Kaldırılan APT deposu kayıtlıysa "update" hata verir ve apt kurulumu da etkileyebilir.
+      OLD_LIST="/etc/apt/sources.list.d/ydevdesk.list"
+      if [ -f "$OLD_LIST" ] && grep -q 'ydevdesk' "$OLD_LIST"; then
+        warn "Kaldırılan eski YDevDesk APT kaynağı siliniyor: $OLD_LIST"
+        sudo rm -f "$OLD_LIST"
+      fi
+      sudo apt-get update -qq || warn "apt-get update hata verdi, kuruluma devam ediliyor."
       sudo apt-get install -y "$TMP_DEB"
       rm -f "$TMP_DEB"
       ok "YDevDesk .deb paketiyle kuruldu!"
