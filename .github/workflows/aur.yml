@@ -1,13 +1,12 @@
 name: Publish AUR (ydevdesk-bin)
 
 on:
-  release:
-    types: [published]
+  workflow_call:
   workflow_dispatch:
 
 jobs:
   aur:
-    runs-on: archlinux
+    runs-on: ubuntu-latest
     container:
       image: archlinux:latest
     steps:
@@ -50,6 +49,9 @@ jobs:
           chmod 600 ~/.ssh/aur
           ssh-keyscan -H aur.archlinux.org >> ~/.ssh/known_hosts
           printf 'Host aur.archlinux.org\n  IdentityFile ~/.ssh/aur\n  User aur\n' > ~/.ssh/config
+
+          # Konteynerde HOME ile OpenSSH'in okuduğu passwd dizini farklı: anahtarı açıkça ver.
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/aur -o UserKnownHostsFile=$HOME/.ssh/known_hosts -l aur"
 
           git clone ssh://aur@aur.archlinux.org/ydevdesk-bin.git /tmp/aur-repo
           cp packaging/arch/PKGBUILD /tmp/aur-repo/PKGBUILD
