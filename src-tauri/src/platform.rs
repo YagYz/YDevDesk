@@ -38,46 +38,8 @@ pub fn home_dir() -> PathBuf {
 pub fn find_binary(name: &str) -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
     {
-        let mut dirs: Vec<PathBuf> = Vec::new();
-        if let Ok(path_var) = std::env::var("PATH") {
-            for entry in path_var.split(';') {
-                if !entry.is_empty() {
-                    dirs.push(PathBuf::from(entry));
-                }
-            }
-        }
-        if let Ok(appdata) = std::env::var("APPDATA") {
-            if !appdata.is_empty() {
-                dirs.push(PathBuf::from(&appdata).join("npm"));
-            }
-        }
-        if let Ok(local_appdata) = std::env::var("LOCALAPPDATA") {
-            if !local_appdata.is_empty() {
-                dirs.push(PathBuf::from(&local_appdata).join("Programs"));
-            }
-        }
-        if let Ok(profile) = std::env::var("USERPROFILE") {
-            if !profile.is_empty() {
-                let profile_path = PathBuf::from(&profile);
-                dirs.push(profile_path.join(".cargo").join("bin"));
-                dirs.push(profile_path.join(".local").join("bin"));
-            }
-        }
-
-        const EXTS: [&str; 3] = [".exe", ".cmd", ".bat"];
-        for dir in dirs {
-            let direct = dir.join(name);
-            if direct.is_file() {
-                return Some(direct);
-            }
-            for ext in EXTS {
-                let with_ext = dir.join(format!("{name}{ext}"));
-                if with_ext.is_file() {
-                    return Some(with_ext);
-                }
-            }
-        }
-        None
+        let full_path = crate::get_enhanced_path();
+        find_in_windows_dirs(full_path.split(';'), name)
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -100,6 +62,32 @@ pub fn find_binary(name: &str) -> Option<PathBuf> {
         }
         None
     }
+}
+
+/// Windows araması: uzantısız ad yalnızca çalıştırılabilir uzantılarla eşleşir (npm klasöründeki
+/// uzantısız Unix kabuk betiği Windows'ta çalıştırılamaz).
+#[allow(dead_code)]
+fn find_in_windows_dirs<'a>(dirs: impl Iterator<Item = &'a str>, name: &str) -> Option<PathBuf> {
+    const EXTS: [&str; 3] = [".exe", ".cmd", ".bat"];
+    let lower = name.to_ascii_lowercase();
+    let has_ext = EXTS.iter().any(|ext| lower.ends_with(ext));
+    for dir in dirs.filter(|d| !d.is_empty()) {
+        let dir = Path::new(dir);
+        if has_ext {
+            let direct = dir.join(name);
+            if direct.is_file() {
+                return Some(direct);
+            }
+            continue;
+        }
+        for ext in EXTS {
+            let with_ext = dir.join(format!("{name}{ext}"));
+            if with_ext.is_file() {
+                return Some(with_ext);
+            }
+        }
+    }
+    None
 }
 
 /// Returns the default interactive shell for the current OS.
@@ -275,6 +263,19 @@ mod tests {
         assert!(find_binary("cmd").is_some());
 
         assert!(find_binary("__ydevdesk_nonexistent_binary_12345__").is_none());
+    }
+
+    #[test]
+    fn windows_lookup_prefers_executable_extension_over_bare_script() {
+        let dir = std::env::temp_dir().join(format!("ydd_winfind_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("codex"), "#!/bin/sh\n").unwrap();
+        let d = dir.to_string_lossy().to_string();
+        assert!(find_in_windows_dirs([d.as_str()].into_iter(), "codex").is_none());
+        std::fs::write(dir.join("codex.cmd"), "@echo off\n").unwrap();
+        assert_eq!(find_in_windows_dirs([d.as_str()].into_iter(), "codex"), Some(dir.join("codex.cmd")));
+        assert_eq!(find_in_windows_dirs([d.as_str()].into_iter(), "codex.cmd"), Some(dir.join("codex.cmd")));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[cfg(unix)]
