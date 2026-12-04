@@ -30,7 +30,8 @@ pub fn run() {
     // uygulama kendisi alır. Kullanıcının verdiği değer korunur.
     #[cfg(target_os = "linux")]
     if std::env::var_os("APPIMAGE").is_some() && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
-        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        // SAFETY: run() girişinde, henüz başka iş parçacığı açılmadan çağrılır.
+        unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
     }
 
     let mut context = tauri::generate_context!();
