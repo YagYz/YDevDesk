@@ -6,6 +6,7 @@ import { MODULES } from "../panels/registry";
 import { useSettings } from "../context/SettingsContext";
 import { hasConnection } from "../lib/settings";
 import { Menu, MenuItem } from "./Menu";
+import { WindowControls } from "./WindowControls";
 import { bypassCommand } from "../lib/bypass";
 
 const btn = "flex items-center gap-1.5 px-2.5 h-7 rounded-lg text-[11px] text-[var(--txt-muted)] hover:text-[var(--txt-main)] hover:bg-[var(--surface-raised)] transition-colors";
@@ -16,16 +17,11 @@ export function TitleBar({ onSettings }: { onSettings: () => void }) {
   const [version, setVersion] = useState("");
   const [workspaceName, setWorkspaceName] = useState("");
   useEffect(() => { api.appVersion().then(setVersion).catch(() => {}); }, []);
-  const run = (fn: () => Promise<void>) => () => fn().catch(console.error);
 
   return (
     <header data-tauri-drag-region className="h-10 shrink-0 grid grid-cols-[1fr_auto_1fr] items-center gap-2 pl-3 pr-2 border-b border-[var(--border)] bg-[var(--surface)]">
       <div data-tauri-drag-region className="flex items-center gap-2 min-w-0 h-full">
-      <div className="flex items-center gap-1.5 mr-1" data-tauri-drag-region>
-        <button onClick={run(api.windowClose)} className="w-3 h-3 rounded-full bg-[#ff5f57] hover:brightness-125" title="Kapat" />
-        <button onClick={run(api.windowMinimize)} className="w-3 h-3 rounded-full bg-[#febc2e] hover:brightness-125" title="Küçült" />
-        <button onClick={run(api.windowToggleMaximize)} className="w-3 h-3 rounded-full bg-[#28c840] hover:brightness-125" title="Büyüt" />
-      </div>
+      {settings.window_controls !== "windows" && <WindowControls variant="mac" />}
       <div className="flex items-center gap-1.5 mr-0.5 select-none" data-tauri-drag-region>
         <img src="/logo.png" alt="YDevDesk" className="w-6 h-6 rounded-md object-contain shadow-sm" />
         <span className="text-xs font-semibold tracking-wide text-[var(--txt-main)]">
@@ -229,6 +225,7 @@ export function TitleBar({ onSettings }: { onSettings: () => void }) {
         <button type="button" onClick={onSettings} className={btn} title="Ayarlar">
           <Settings className="w-3.5 h-3.5" />
         </button>
+        {settings.window_controls === "windows" && <WindowControls variant="windows" />}
       </div>
     </header>
   );

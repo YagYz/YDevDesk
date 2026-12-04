@@ -270,7 +270,10 @@ export type ThemeOverrides = {
   terminal_options?: ThemeTerminalOptions;
 };
 
+export type WindowControlsStyle = "mac" | "windows";
+
 export type AppSettings = {
+  window_controls?: WindowControlsStyle;
   notifications: NotificationSettings;
   connections: Connection[];
   disabled_modules: string[];
