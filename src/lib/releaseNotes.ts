@@ -21,6 +21,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       "Ajan kurulumu artık Node/npm gerektirmez: AGY, Claude Code ve Codex resmi kurulum betikleriyle kurulur. M serisi Mac'lerdeki \"npm bulunamadı\" hatası bu yolla giderildi.",
       "Codex bypass bayrağı düzeltildi.",
       "Linux: tek satırlık install.sh'nin sessizce kapanması düzeltildi. .deb/.rpm kurulumlarında güncelleme artık dağıtım paketini indirir.",
+      "Arch/CachyOS: AppImage artık eski libwayland kütüphanelerini taşımıyor; elle indirilen AppImage'da boş ekran önlemi kendiliğinden uygulanır; güncelleme sonrası yeniden başlatma düzeltildi.",
       "Bulut senkronu artık cihaza özel tema ve pencere ayarlarını silmez.",
     ],
   },

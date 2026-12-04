@@ -62,6 +62,17 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') }}
           args: ${{ matrix.args }}
 
+      - name: AppImage'dan libwayland çıkar, dene ve yeniden yükle
+        if: startsWith(matrix.platform, 'ubuntu') && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          sudo apt-get install -y squashfs-tools xvfb
+          APPIMAGE="$(ls src-tauri/target/release/bundle/appimage/*.AppImage)"
+          bash packaging/linux/strip-wayland.sh "$APPIMAGE"
+          bash packaging/linux/smoke-test.sh "$APPIMAGE"
+          gh release upload "${GITHUB_REF_NAME}" "$APPIMAGE" --clobber
+
   # GITHUB_TOKEN ile oluşturulan release başka iş akışı tetiklemez; AUR buradan çağrılır.
   aur:
     needs: build

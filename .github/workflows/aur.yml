@@ -36,9 +36,12 @@ jobs:
           AUR_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="$(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases?per_page=5" \
-            | jq -r '.[0].tag_name')"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="$(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/latest" | jq -r '.tag_name')"
+          fi
           VER="${TAG#v}"
           DEB_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/ydevdesk_${VER}_amd64.deb"
           curl -fL "$DEB_URL" -o /tmp/ydevdesk.deb

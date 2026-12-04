@@ -214,6 +214,17 @@ async fn check_via_api(current: &str) -> Result<UpdateCheckResult, String> {
     })
 }
 
+/// Yeni AppImage'ı, eski sürümün bağlama dizinine işaret eden ortam değişkenleri olmadan başlatır.
+#[cfg(any(all(unix, not(target_os = "macos")), all(unix, test)))]
+pub(crate) fn relaunch_command(target: &std::path::Path) -> std::process::Command {
+    let mut cmd = std::process::Command::new(target);
+    crate::env_helpers::sanitize_std_cmd(&mut cmd);
+    for key in ["APPIMAGE", "APPDIR", "ARGV0", "OWD"] {
+        cmd.env_remove(key);
+    }
+    cmd
+}
+
 #[tauri::command]
 pub async fn install_app_update(app: AppHandle, asset_url: String) -> Result<String, String> {
     let allowed = asset_url.starts_with("https://github.com/YagYz/YDevDesk/releases/download/")
@@ -223,7 +234,7 @@ pub async fn install_app_update(app: AppHandle, asset_url: String) -> Result<Str
     }
     let client = reqwest::Client::builder()
         .user_agent("YDevDesk-Updater")
-        .timeout(std::time::Duration::from_secs(180))
+        .timeout(std::time::Duration::from_secs(600))
         .build()
         .map_err(|e| e.to_string())?;
 
@@ -294,7 +305,9 @@ pub async fn install_app_update(app: AppHandle, asset_url: String) -> Result<Str
             std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
             std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
             std::fs::rename(&tmp, &target).map_err(|e| e.to_string())?;
-            let _ = std::process::Command::new(&target).spawn();
+            relaunch_command(&target)
+                .spawn()
+                .map_err(|e| format!("Güncellendi ancak yeniden başlatılamadı, elle açın: {} ({e})", target.display()))?;
             app.exit(0);
             return Ok("AppImage güncellendi, yeniden başlatılıyor…".into());
         } else {
@@ -315,7 +328,10 @@ pub async fn install_app_update(app: AppHandle, asset_url: String) -> Result<Str
             let out = dl_dir.join("ydevdesk-latest.AppImage");
             std::fs::write(&out, &bytes).map_err(|e| e.to_string())?;
             let _ = std::fs::set_permissions(&out, std::fs::Permissions::from_mode(0o755));
-            return Ok(format!("Yeni sürüm indirildi: {}", out.display()));
+            return Ok(format!(
+                "Yeni sürüm indirildi: {}. Kalıcı kurulum ve masaüstü kısayolu için: curl -fsSL https://raw.githubusercontent.com/YagYz/YDevDesk/main/install.sh | bash",
+                out.display()
+            ));
         }
     }
 }
@@ -343,6 +359,15 @@ mod fallback_tests {
         assert_eq!(linux_asset_suffix(false, false, true, false), "amd64.AppImage");
         assert_eq!(asset_file_name("1.5.1", "amd64.deb"), "ydevdesk_1.5.1_amd64.deb");
         assert_eq!(asset_file_name("1.5.1", "x86_64.rpm"), "ydevdesk-1.5.1-1.x86_64.rpm");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn relaunch_drops_old_appimage_runtime_vars() {
+        let cmd = relaunch_command(std::path::Path::new("/tmp/y.AppImage"));
+        for key in ["APPIMAGE", "APPDIR", "ARGV0", "OWD"] {
+            assert!(cmd.get_envs().any(|(k, v)| k == key && v.is_none()), "{key}");
+        }
     }
 
     #[test]
