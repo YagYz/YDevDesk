@@ -32,7 +32,22 @@ pub(crate) fn target_asset_suffix() -> &'static str {
     } else if cfg!(target_os = "windows") {
         "x64-setup.exe"
     } else {
-        "amd64.AppImage"
+        let under_usr = std::env::current_exe().map(|p| p.starts_with("/usr")).unwrap_or(false);
+        linux_asset_suffix(
+            std::env::var_os("APPIMAGE").is_some(),
+            under_usr,
+            std::path::Path::new("/etc/debian_version").exists(),
+            std::path::Path::new("/etc/redhat-release").exists(),
+        )
+    }
+}
+
+/// Paketle (`/usr` altına) kurulmuş sürüm, dağıtımın kendi paketiyle güncellenir.
+pub(crate) fn linux_asset_suffix(appimage: bool, under_usr: bool, debian: bool, fedora: bool) -> &'static str {
+    match (appimage, under_usr, debian, fedora) {
+        (false, true, true, _) => "amd64.deb",
+        (false, true, false, true) => "x86_64.rpm",
+        _ => "amd64.AppImage",
     }
 }
 
@@ -46,6 +61,8 @@ pub fn get_app_version() -> String {
 pub(crate) fn asset_file_name(version: &str, suffix: &str) -> String {
     if suffix.ends_with("app.tar.gz") {
         format!("ydevdesk_{suffix}")
+    } else if suffix.ends_with("rpm") {
+        format!("ydevdesk-{version}-1.{suffix}")
     } else {
         format!("ydevdesk_{version}_{suffix}")
     }
@@ -285,6 +302,16 @@ pub async fn install_app_update(app: AppHandle, asset_url: String) -> Result<Str
             let dl_dir = dirs::download_dir()
                 .or_else(dirs::home_dir)
                 .unwrap_or_else(std::env::temp_dir);
+            let installer = match target_asset_suffix() {
+                "amd64.deb" => Some(("ydevdesk-latest.deb", "sudo apt install")),
+                "x86_64.rpm" => Some(("ydevdesk-latest.rpm", "sudo dnf install")),
+                _ => None,
+            };
+            if let Some((name, cmd)) = installer {
+                let out = dl_dir.join(name);
+                std::fs::write(&out, &bytes).map_err(|e| e.to_string())?;
+                return Ok(format!("Yeni sürüm indirildi. Kurmak için terminalde: {cmd} \"{}\"", out.display()));
+            }
             let out = dl_dir.join("ydevdesk-latest.AppImage");
             std::fs::write(&out, &bytes).map_err(|e| e.to_string())?;
             let _ = std::fs::set_permissions(&out, std::fs::Permissions::from_mode(0o755));
@@ -305,6 +332,17 @@ mod fallback_tests {
         assert_eq!(asset_file_name("1.2.4", "x64.app.tar.gz"), "ydevdesk_x64.app.tar.gz");
         assert_eq!(asset_file_name("1.2.4", "amd64.AppImage"), "ydevdesk_1.2.4_amd64.AppImage");
         assert_eq!(asset_file_name("1.2.4", "x64-setup.exe"), "ydevdesk_1.2.4_x64-setup.exe");
+    }
+
+    #[test]
+    fn linux_asset_matches_install_type() {
+        assert_eq!(linux_asset_suffix(true, true, true, false), "amd64.AppImage");
+        assert_eq!(linux_asset_suffix(false, true, true, false), "amd64.deb");
+        assert_eq!(linux_asset_suffix(false, true, false, true), "x86_64.rpm");
+        assert_eq!(linux_asset_suffix(false, true, false, false), "amd64.AppImage");
+        assert_eq!(linux_asset_suffix(false, false, true, false), "amd64.AppImage");
+        assert_eq!(asset_file_name("1.5.1", "amd64.deb"), "ydevdesk_1.5.1_amd64.deb");
+        assert_eq!(asset_file_name("1.5.1", "x86_64.rpm"), "ydevdesk-1.5.1-1.x86_64.rpm");
     }
 
     #[test]
