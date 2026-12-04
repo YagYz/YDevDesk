@@ -437,6 +437,16 @@ fn failure_hint(spec: &AgentSpec, tools: &Tools) -> String {
     }
 }
 
+/// Resmi betik başarıyla bittiyse yedek yönteme geçmek ikinci bir kopya kurar.
+fn stop_after_unverified(step: &Step) -> bool {
+    matches!(step, Step::Script)
+}
+
+/// Güncelleme yeni kopyayı `~/.local/bin` altına koyduysa ama PATH'te eski ikili öndeyse.
+fn is_shadowed(found: &Path, found_ver: &str, local: &Path, local_ver: Option<&str>) -> bool {
+    found != local && local_ver.is_some_and(|v| v != found_ver)
+}
+
 fn install_agent_cli_sync(agent_id: String, force_update: bool) -> Result<AgentInstallResult, String> {
     let spec = AGENTS
         .iter()
@@ -497,6 +507,19 @@ fn install_agent_cli_sync(agent_id: String, force_update: bool) -> Result<AgentI
             continue;
         }
         if let Some((bin, ver)) = working() {
+            if force_update {
+                let local = home.join(".local").join("bin").join(spec.binary);
+                let local_ver = get_binary_version(&local, &["--version"]);
+                if is_shadowed(&bin, &ver, &local, local_ver.as_deref()) {
+                    return Err(format!(
+                        "{} yeni sürümü {} konumuna kuruldu ancak PATH'te eski kopya önde: {}. Eski kopyayı silip yeniden deneyin.\n{}",
+                        spec.short_name,
+                        local.display(),
+                        bin.display(),
+                        log
+                    ));
+                }
+            }
             return Ok(done(
                 format!(
                     "{} {} ({})",
@@ -510,6 +533,9 @@ fn install_agent_cli_sync(agent_id: String, force_update: bool) -> Result<AgentI
         log.push_str("\nKomut tamamlandı ancak çalışan ikili dosya doğrulanamadı.");
         if let Some(bin) = find_binary(spec.binary) {
             log.push_str(&format!(" `{} --version` başarısız; bozuk dosyayı silip yeniden deneyin.", bin.display()));
+        }
+        if stop_after_unverified(step) {
+            break;
         }
     }
 
@@ -525,6 +551,22 @@ fn install_agent_cli_sync(agent_id: String, force_update: bool) -> Result<AgentI
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn successful_script_does_not_fall_back_to_a_second_copy() {
+        assert!(stop_after_unverified(&Step::Script));
+        assert!(!stop_after_unverified(&Step::run(Path::new("brew"), &["install"])));
+    }
+
+    #[test]
+    fn native_copy_behind_an_older_binary_is_reported() {
+        let local = Path::new("/home/u/.local/bin/codex");
+        let old = Path::new("/usr/local/bin/codex");
+        assert!(is_shadowed(old, "codex 1.0", local, Some("codex 2.0")));
+        assert!(!is_shadowed(old, "codex 2.0", local, Some("codex 2.0")));
+        assert!(!is_shadowed(local, "codex 2.0", local, Some("codex 2.0")));
+        assert!(!is_shadowed(old, "codex 1.0", local, None));
+    }
 
     fn spec(id: &str) -> &'static AgentSpec {
         AGENTS.iter().find(|a| a.id == id).unwrap()
