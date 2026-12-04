@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { Bot, Layers, LayoutGrid, Plug, Plus, RotateCcw, Search, Settings, SquareTerminal, Trash2 } from "lucide-react";
+import { Bot, Layers, LayoutGrid, Plug, Plus, RotateCcw, Search, Settings, SquareTerminal, Trash2, Zap } from "lucide-react";
 import { api } from "../lib/tauri";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { MODULES } from "../panels/registry";
 import { useSettings } from "../context/SettingsContext";
 import { hasConnection } from "../lib/settings";
 import { Menu, MenuItem } from "./Menu";
+import { bypassCommand } from "../lib/bypass";
 
 const btn = "flex items-center gap-1.5 px-2.5 h-7 rounded-lg text-[11px] text-[var(--txt-muted)] hover:text-[var(--txt-main)] hover:bg-[var(--surface-raised)] transition-colors";
 
@@ -49,18 +50,35 @@ export function TitleBar({ onSettings }: { onSettings: () => void }) {
         )}
       >
         {(close) =>
-          settings.terminal_presets.map((p) => (
-            <MenuItem
-              key={p.id}
-              icon={<SquareTerminal className="w-3.5 h-3.5" />}
-              title={p.title}
-              description={p.description}
-              onClick={() => {
-                ws.openTerminal({ title: p.title, initCmd: p.initCmd, kind: p.kind });
-                close();
-              }}
-            />
-          ))
+          settings.terminal_presets.map((p) => {
+            const bypass = bypassCommand(p.initCmd);
+            const open = (title: string, initCmd?: string) => {
+              ws.openTerminal({ title, initCmd, kind: p.kind });
+              close();
+            };
+            return (
+              <div key={p.id} className="flex items-center gap-1">
+                <div className="flex-1 min-w-0">
+                  <MenuItem
+                    icon={<SquareTerminal className="w-3.5 h-3.5" />}
+                    title={p.title}
+                    description={p.description}
+                    onClick={() => open(p.title, p.initCmd)}
+                  />
+                </div>
+                {bypass && (
+                  <button
+                    type="button"
+                    onClick={() => open(`${p.title} (Bypass)`, bypass)}
+                    title="Tam yetkiyle (Bypass) başlat"
+                    className="shrink-0 p-1.5 rounded-lg text-[var(--txt-dim)] hover:bg-amber-500/15 hover:text-amber-300 cursor-pointer"
+                  >
+                    <Zap className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            );
+          })
         }
       </Menu>
 
