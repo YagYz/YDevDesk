@@ -86,18 +86,28 @@ export function AgentSetupContent({ onClose }: { onClose?: () => void }) {
     const missing = env.agents.filter((a) => !a.is_installed);
     if (missing.length === 0) return;
 
+    setGlobalMsg("");
+    setGlobalErr("");
+    const failed: string[] = [];
+
     for (const a of missing) {
       setBusyAgent(a.id);
       try {
         const res = await api.installAgentCli(a.id);
         setInstallLogs((prev) => ({ ...prev, [a.id]: res.output }));
       } catch (err) {
+        failed.push(a.name);
         setInstallLogs((prev) => ({ ...prev, [a.id]: String(err) }));
         setExpandedLogs((prev) => ({ ...prev, [a.id]: true }));
       }
     }
     setBusyAgent(null);
     await loadEnv();
+    if (failed.length > 0) {
+      setGlobalErr(`Kurulamayan ajanlar: ${failed.join(", ")}. Ayrıntılar için çıktıya bakın.`);
+    } else {
+      setGlobalMsg("Eksik ajanlar kuruldu.");
+    }
   };
 
   const handleOpenInstallTerminal = (agent: AgentCliInfo) => {
@@ -131,16 +141,17 @@ export function AgentSetupContent({ onClose }: { onClose?: () => void }) {
         <div className="flex items-center gap-4">
           <span className="flex items-center gap-1.5">
             Node:{" "}
-            <span className={env?.node_installed ? "text-[var(--ok)]" : "text-[var(--err)]"}>
+            <span className={env?.node_installed ? "text-[var(--ok)]" : "text-[var(--txt-dim)]"}>
               {env?.node_version || "yok"}
             </span>
           </span>
           <span className="flex items-center gap-1.5">
             npm:{" "}
-            <span className={env?.npm_installed ? "text-[var(--ok)]" : "text-[var(--err)]"}>
+            <span className={env?.npm_installed ? "text-[var(--ok)]" : "text-[var(--txt-dim)]"}>
               {env?.npm_version || "yok"}
             </span>
           </span>
+          <span className="text-[var(--txt-dim)]">(kurulum için gerekmez)</span>
         </div>
 
         <button

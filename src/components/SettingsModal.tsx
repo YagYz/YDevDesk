@@ -30,7 +30,7 @@ import { MODULES } from "../panels/registry";
 import { CONNECTION_TYPES, hasConnection, newId } from "../lib/settings";
 import { playChime } from "../lib/sound";
 import { notify } from "../lib/notify";
-import type { AppSettings, Connection, ConnectionType, UpdateCheckResult } from "../types";
+import type { AppSettings, Connection, ConnectionType, UpdateCheckResult, WindowControlsStyle } from "../types";
 
 export type SettingsTab = "connections" | "modules" | "themes" | "plugins" | "commands" | "notifications" | "agents" | "knowledge" | "sync" | "update";
 
@@ -105,6 +105,12 @@ export function SettingsModal({ onClose, initialTab = "connections" }: { onClose
   };
 
   const patch = (p: Partial<AppSettings>) => setDraft((d) => ({ ...d, ...p }));
+
+  // Hemen uygulanır: yalnızca bu alan kaydedilir, taslaktaki diğer değişiklikler "Kaydet"i bekler.
+  const setWindowControls = (window_controls: WindowControlsStyle) => {
+    patch({ window_controls });
+    saveSettings({ ...settings, window_controls }).catch((err) => setError(String(err)));
+  };
 
   const updateConn = (id: string, p: Partial<Connection>) =>
     patch({ connections: draft.connections.map((c) => (c.id === id ? { ...c, ...p } : c)) });
@@ -478,6 +484,30 @@ export function SettingsModal({ onClose, initialTab = "connections" }: { onClose
             </p>
           </div>
         )}
+
+            {tab === "themes" && (
+              <div className="mb-3 flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 border border-[var(--border)] text-xs">
+                <span>Pencere tuşları</span>
+                <div className="flex gap-1">
+                  {(
+                    [
+                      ["mac", "Mac (solda ● ● ●)"],
+                      ["windows", "Windows (sağda − □ ×)"],
+                    ] as const
+                  ).map(([v, label]) => (
+                    <button
+                      key={v}
+                      type="button"
+                      aria-pressed={(settings.window_controls ?? "mac") === v}
+                      onClick={() => setWindowControls(v)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] cursor-pointer ${(settings.window_controls ?? "mac") === v ? "bg-[var(--accent)] text-black font-medium" : "text-[var(--txt-muted)] hover:bg-[var(--surface-raised)]"}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {tab === "themes" && <ThemesSettingsTab draft={draft} onChange={setDraft} />}
 

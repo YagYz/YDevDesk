@@ -57,7 +57,25 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "YDevDesk ${{ github.ref_name }}"
-          releaseBody: "YDevDesk ${{ github.ref_name }} kararlı sürüm. Linux: AppImage/deb/rpm (Arch/CachyOS için `install.sh`). macOS: imzasız dmg (ilk açılışta sağ tık > Aç veya `xattr -cr /Applications/ydevdesk.app`). Windows: `.exe` NSIS kurulum sihirbazı / `.msi` paketi."
+          releaseBody: "YDevDesk ${{ github.ref_name }} kararlı sürüm. Linux: AppImage/deb/rpm (Arch/CachyOS için `install.sh`). macOS: imzasız dmg (ilk açılışta Sistem Ayarları > Gizlilik ve Güvenlik > Yine de Aç veya `xattr -cr /Applications/ydevdesk.app`). Windows: `.exe` NSIS kurulum sihirbazı / `.msi` paketi."
           releaseDraft: false
           prerelease: ${{ contains(github.ref_name, '-') }}
           args: ${{ matrix.args }}
+
+      - name: AppImage'dan libwayland çıkar, dene ve yeniden yükle
+        if: startsWith(matrix.platform, 'ubuntu') && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          sudo apt-get install -y squashfs-tools xvfb
+          APPIMAGE="$(ls src-tauri/target/release/bundle/appimage/*.AppImage)"
+          bash packaging/linux/strip-wayland.sh "$APPIMAGE"
+          bash packaging/linux/smoke-test.sh "$APPIMAGE"
+          gh release upload "${GITHUB_REF_NAME}" "$APPIMAGE" --clobber
+
+  # GITHUB_TOKEN ile oluşturulan release başka iş akışı tetiklemez; AUR buradan çağrılır.
+  aur:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+    uses: ./.github/workflows/aur.yml
+    secrets: inherit

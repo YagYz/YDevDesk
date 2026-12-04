@@ -9,6 +9,7 @@ import { AGENT_META } from "./sessions/meta";
 import { DocsSection } from "./sessions/DocsSection";
 import { RemoteSessionsSection } from "./sessions/RemoteSessionsSection";
 import type { ActiveAgentSession, AgentMarkdownFile, SessionPrefs } from "../types";
+import { BYPASS_FLAGS } from "../lib/bypass";
 
 type AgentFilter = "all" | "agy" | "claude" | "codex" | "docs";
 
@@ -29,14 +30,14 @@ function buildResumeCommand(session: ActiveAgentSession, bypass: boolean): strin
 
   switch (session.agent) {
     case "claude":
-      return `${cdPrefix}claude --resume ${quotedId}${bypass ? " --dangerously-skip-permissions" : ""}`;
+      return `${cdPrefix}claude --resume ${quotedId}${bypass ? ` ${BYPASS_FLAGS.claude}` : ""}`;
     case "codex":
       return bypass
-        ? `${cdPrefix}codex --dangerously-bypass-approvals-and-run-code resume ${quotedId}`
+        ? `${cdPrefix}codex ${BYPASS_FLAGS.codex} resume ${quotedId}`
         : `${cdPrefix}codex resume ${quotedId}`;
     case "agy":
     default:
-      return `${cdPrefix}agy --conversation ${quotedId}${bypass ? " --dangerously-skip-permissions" : ""}`;
+      return `${cdPrefix}agy --conversation ${quotedId}${bypass ? ` ${BYPASS_FLAGS.agy}` : ""}`;
   }
 }
 

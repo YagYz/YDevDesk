@@ -1,0 +1,67 @@
+name: Linux AppImage Check
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux bağımlılıkları
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev squashfs-tools xvfb
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - run: node --test src/lib/bypass.test.ts
+
+      - run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: AppImage derle
+        run: npx tauri build --bundles appimage
+
+      - name: libwayland çıkar ve Ubuntu'da dene
+        run: |
+          APPIMAGE="$(ls src-tauri/target/release/bundle/appimage/*.AppImage)"
+          bash packaging/linux/strip-wayland.sh "$APPIMAGE"
+          bash packaging/linux/smoke-test.sh "$APPIMAGE"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: appimage
+          path: src-tauri/target/release/bundle/appimage/*.AppImage
+
+  arch:
+    needs: build
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Arch paketleri
+        run: pacman -Syu --noconfirm --needed webkit2gtk-4.1 gtk3 libayatana-appindicator xorg-server-xvfb xorg-xauth which
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: appimage
+          path: appimage
+
+      - name: Arch üzerinde dene
+        run: bash packaging/linux/smoke-test.sh appimage/*.AppImage

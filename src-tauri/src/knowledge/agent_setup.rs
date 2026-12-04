@@ -126,7 +126,7 @@ impl Cli for RealCli {
         match agent {
             AgentId::Claude => find_binary("claude").is_some(),
             AgentId::Codex => find_binary("codex").is_some(),
-            AgentId::Agy => find_binary("agy").is_some() || find_binary("antigravity").is_some(),
+            AgentId::Agy => find_binary("agy").is_some(),
         }
     }
     fn claude_mcp_add(&self, bin: &str) -> Result<(), String> {

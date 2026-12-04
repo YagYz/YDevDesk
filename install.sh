@@ -16,17 +16,23 @@ command -v curl >/dev/null 2>&1 || err "curl gerekli."
 
 OS="$(uname -s)"
 ARCH="$(uname -m)"
+if [ "$OS" = "Linux" ] && [ "$ARCH" != "x86_64" ]; then
+  err "Linux için yalnızca x86_64 paketi var (bulunan: $ARCH)."
+fi
 
 info "En son YDevDesk sürümü sorgulanıyor..."
 RELEASE_JSON="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases?per_page=5")"
-TAG="$(printf '%s' "$RELEASE_JSON" | grep -m1 '"tag_name":' | sed -E 's/.*"tag_name": *"([^"]+)".*/\1/')"
+# Here-string: pipe ile erken çıkan okuyucu pipefail altında SIGPIPE ile betiği sessizce öldürüyordu.
+# "grep -o": API yanıtı tek satır (minified) gelse de ilk (en yeni) etiketi alır.
+TAGS="$(grep -oE '"tag_name": *"[^"]+"' <<<"$RELEASE_JSON" || true)"
+TAG="$(sed -nE '1s/.*: *"([^"]+)"/\1/p' <<<"$TAGS")"
 [ -n "$TAG" ] || err "GitHub Release etiketi alınamadı."
 VERSION="${TAG#v}"
 info "Bulunan sürüm: ${TAG}"
 
 extract_url() {
   local pattern="$1"
-  printf '%s' "$RELEASE_JSON" | grep -E '"browser_download_url":' | sed -E 's/.*"browser_download_url": *"([^"]+)".*/\1/' | grep -E "$pattern" | head -n1 || true
+  { grep -oE '"browser_download_url": *"[^"]+"' <<<"$RELEASE_JSON" | sed -E 's/.*: *"([^"]+)"/\1/' | grep -E "$pattern" | sed -n '1p'; } || true
 }
 
 if [ "$OS" = "Darwin" ]; then
@@ -124,7 +130,13 @@ case "${DISTRO_ID} ${DISTRO_LIKE}" in
       TMP_DEB="/tmp/ydevdesk_${VERSION}_amd64.deb"
       info ".deb paketi indiriliyor..."
       curl -fL "$DEB_URL" -o "$TMP_DEB"
-      sudo apt-get update -qq
+      # Kaldırılan APT deposu kayıtlıysa "update" hata verir ve apt kurulumu da etkileyebilir.
+      OLD_LIST="/etc/apt/sources.list.d/ydevdesk.list"
+      if [ -f "$OLD_LIST" ] && grep -q 'ydevdesk' "$OLD_LIST"; then
+        warn "Kaldırılan eski YDevDesk APT kaynağı siliniyor: $OLD_LIST"
+        sudo rm -f "$OLD_LIST"
+      fi
+      sudo apt-get update -qq || warn "apt-get update hata verdi, kuruluma devam ediliyor."
       sudo apt-get install -y "$TMP_DEB"
       rm -f "$TMP_DEB"
       ok "YDevDesk .deb paketiyle kuruldu!"

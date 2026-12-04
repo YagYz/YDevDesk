@@ -140,6 +140,7 @@ export function mergeSyncPayloads(local: SyncPayload, remote: SyncPayload): Sync
 
 export function applySyncedSettings(current: AppSettings, payload: SyncPayload): AppSettings {
   return {
+    ...current, // Senkronlanmayan cihaza özel alanlar (tema, pencere tuşları) korunur
     connections: current.connections, // Cihaza özel proje yolları ve API anahtarları korunur
     quick_actions: payload.quick_actions?.data ?? current.quick_actions,
     terminal_presets: payload.terminal_presets?.data ?? current.terminal_presets,

@@ -13,6 +13,19 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "1.5.1",
+    title: "Bypass tuşu, pencere tuşu stili ve kurulum düzeltmeleri",
+    items: [
+      "\"Yeni oturum\" menüsünde Claude Code, AGY ve Codex satırlarının sağındaki şimşek tuşu oturumu bypass (tam yetki) modunda açar.",
+      "Pencere tuşları Ayarlar → Temalar altından tek tıkla Mac (solda) ya da Windows (sağda − □ ×) stiline çevrilir.",
+      "Ajan kurulumu artık Node/npm gerektirmez: AGY, Claude Code ve Codex resmi kurulum betikleriyle kurulur. M serisi Mac'lerdeki \"npm bulunamadı\" hatası bu yolla giderildi.",
+      "Codex bypass bayrağı düzeltildi.",
+      "Linux: tek satırlık install.sh'nin sessizce kapanması düzeltildi. .deb/.rpm kurulumlarında güncelleme artık dağıtım paketini indirir.",
+      "Arch/CachyOS: AppImage artık eski libwayland kütüphanelerini taşımıyor; elle indirilen AppImage'da boş ekran önlemi kendiliğinden uygulanır; güncelleme sonrası yeniden başlatma düzeltildi.",
+      "Bulut senkronu artık cihaza özel tema ve pencere ayarlarını silmez.",
+    ],
+  },
+  {
     version: "1.5.0",
     title: "Modüler temalar, Ctrl+K komut paleti ve yeni site adresi",
     link: SITE_URL,
@@ -23,7 +36,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       "Ctrl+K artık gerçek bir komut paleti: önek yazmadan komut, panel, tema, ayar, çalışma alanı ve eklenti ara; ↑↓ ve Enter ile çalıştır. Önekler: > terminal komutu, + YDevHub notu, ~ bilgi ağı kaydı, @ açık panellere git. Son kullandıkların üstte çıkar.",
       "Modüller manifestlerindeki commands alanıyla palete komut ekleyebilir. Kod yazmadan eklemek için ~/.config/ydevdesk/commands/ içine { title, command, subtitle, keywords, group, new_terminal } alanlı bir .json (nesne ya da dizi) bırak; Ayarlar → Komutlar altında klasörü açabilirsin. Çalışma dizini desteklenmiyor, gerekirse komuta cd ekle.",
       "Site GitHub Pages'ten ydevdesk.yagizpesker.com adresine taşındı. Uygulamadaki dokümantasyon bağlantıları yeni adrese gider.",
-      "APT deposu da taşındı. Debian/Ubuntu kullanıyorsan eski adres artık güncellenmeyecek; kaynağı değiştir: echo 'deb [trusted=yes] https://ydevdesk.yagizpesker.com/apt ./' | sudo tee /etc/apt/sources.list.d/ydevdesk.list && sudo apt update && sudo apt install -y ydevdesk",
+      "APT deposu kaldırıldı. Eski kaynağı sil: sudo rm /etc/apt/sources.list.d/ydevdesk.list && sudo apt update. Güncelleme için install.sh ya da GitHub Releases'ten .deb kullan.",
     ],
   },
   {

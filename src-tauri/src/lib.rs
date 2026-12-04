@@ -26,6 +26,14 @@ use pty::TerminalState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Siteden elle indirilen AppImage'da başlatıcı betik yok: NVIDIA/Wayland boş ekran önlemini
+    // uygulama kendisi alır. Kullanıcının verdiği değer korunur.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("APPIMAGE").is_some() && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        // SAFETY: run() girişinde, henüz başka iş parçacığı açılmadan çağrılır.
+        unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
+    }
+
     let mut context = tauri::generate_context!();
     let icon_bytes = include_bytes!("../icons/icon.png");
     if let Ok(icon) = tauri::image::Image::from_bytes(icon_bytes) {

@@ -1,13 +1,12 @@
 name: Publish AUR (ydevdesk-bin)
 
 on:
-  release:
-    types: [published]
+  workflow_call:
   workflow_dispatch:
 
 jobs:
   aur:
-    runs-on: archlinux
+    runs-on: ubuntu-latest
     container:
       image: archlinux:latest
     steps:
@@ -37,9 +36,12 @@ jobs:
           AUR_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="$(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases?per_page=5" \
-            | jq -r '.[0].tag_name')"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="$(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/latest" | jq -r '.tag_name')"
+          fi
           VER="${TAG#v}"
           DEB_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/ydevdesk_${VER}_amd64.deb"
           curl -fL "$DEB_URL" -o /tmp/ydevdesk.deb
@@ -51,6 +53,9 @@ jobs:
           ssh-keyscan -H aur.archlinux.org >> ~/.ssh/known_hosts
           printf 'Host aur.archlinux.org\n  IdentityFile ~/.ssh/aur\n  User aur\n' > ~/.ssh/config
 
+          # Konteynerde HOME ile OpenSSH'in okuduğu passwd dizini farklı: anahtarı açıkça ver.
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/aur -o UserKnownHostsFile=$HOME/.ssh/known_hosts -l aur"
+
           git clone ssh://aur@aur.archlinux.org/ydevdesk-bin.git /tmp/aur-repo
           cp packaging/arch/PKGBUILD /tmp/aur-repo/PKGBUILD
           sed -i "s/^pkgver=.*/pkgver=${VER}/" /tmp/aur-repo/PKGBUILD
@@ -61,6 +66,8 @@ jobs:
           su - builder -c "cd /tmp/aur-repo && makepkg --printsrcinfo > .SRCINFO"
 
           cd /tmp/aur-repo
+          # Depo "builder" kullanıcısına devredildi; root git'in sahiplik kontrolüne takılmasın.
+          git config --global --add safe.directory /tmp/aur-repo
           git config user.name "YagYz"
           git config user.email "babalaraga@gmail.com"
           git add PKGBUILD .SRCINFO
