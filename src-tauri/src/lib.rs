@@ -106,6 +106,8 @@ pub fn run() {
             extensions::remove_extension,
             extensions::open_extensions_dir,
             extensions::create_sample_extension,
+            extensions::fetch_extension_index,
+            extensions::install_library_extension,
             lsp::lsp_probe,
             lsp::lsp_start,
             lsp::lsp_send,
