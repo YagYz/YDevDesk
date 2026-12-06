@@ -12,6 +12,8 @@ import { deleteWorkspacePreset, loadWorkspaces, saveWorkspacePreset, type SavedW
 import { TitleBar } from "./components/TitleBar";
 import { MenuProvider } from "./menu/MenuProvider";
 import { MenuEffects } from "./menu/MenuEffects";
+import { LspBridge } from "./lib/lsp/LspBridge";
+import { LspTrustPrompt } from "./components/LspTrustPrompt";
 import { StatusBar } from "./components/StatusBar";
 import { OmniBar } from "./components/OmniBar";
 import { SettingsModal, type SettingsTab } from "./components/SettingsModal";
@@ -474,6 +476,7 @@ export default function Workspace() {
     <WorkspaceContext.Provider value={actions}>
       <MenuProvider>
       <MenuEffects />
+      <LspBridge />
       <div className="h-full w-full flex flex-col bg-[var(--bg)]">
         <TitleBar onSettings={() => setSettingsTab("connections")} />
         {crashBanner && (
@@ -527,6 +530,7 @@ export default function Workspace() {
           />
         </main>
         <StatusBar />
+        <LspTrustPrompt />
       </div>
       {showOmni && <OmniBar onClose={() => setShowOmni(false)} />}
       {settingsTab && <SettingsModal initialTab={settingsTab} onClose={() => setSettingsTab(null)} />}

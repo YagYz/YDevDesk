@@ -13,6 +13,8 @@ import { useVisibilityPoll } from "../lib/useVisibilityPoll";
 import type { monaco as MonacoNs } from "../lib/editor/monacoSetup";
 
 import { closingTagFor } from "../lib/editor/autoCloseTag";
+import { onModelOpened, onModelSaved } from "../lib/lsp/registry";
+import { consumeReveal, REVEAL_EVENT, sameFile, type RevealRequest } from "../lib/lsp/reveal";
 
 const AUTO_CLOSE_LANGS = new Set(["html", "handlebars", "razor"]);
 
@@ -94,6 +96,7 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
         setDirty(false);
         setBanner(null);
         setSaveConflict(false);
+        onModelSaved(m);
         return true;
       } catch (e) {
         const msg = String(e);
@@ -202,6 +205,13 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
           }, 0);
         });
         editorRef.current = editor;
+        // Dil sunucusu (LSP): uygun sunucuyu bul/başlat, belgeyi bağla
+        void onModelOpened({ monaco, model, root, rel });
+        const pendingReveal = consumeReveal(`${root}/${rel}`);
+        if (pendingReveal) {
+          editor.setPosition({ lineNumber: pendingReveal.line, column: pendingReveal.column });
+          editor.revealPositionInCenter({ lineNumber: pendingReveal.line, column: pendingReveal.column });
+        }
         editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => void saveRef.current());
         const sub = model.onDidChangeContent(() => {
           cache.setMeta(key, { mtime: mtimeRef.current, savedVersion: savedVersionRef.current });
@@ -260,6 +270,22 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
       }),
     [root, rel, panelApi, setBanner],
   );
+
+  // Sorunlar paneli / tanıma git: "şu satıra git" (editör zaten açıksa)
+  useEffect(() => {
+    const onReveal = (ev: Event) => {
+      const d = (ev as CustomEvent<RevealRequest>).detail;
+      if (!d || !sameFile(d.file, `${root}/${rel}`)) return;
+      const ed = editorRef.current;
+      if (!ed) return; // panel henüz kurulmadı: istek `consumeReveal` ile alınır
+      consumeReveal(d.file);
+      ed.setPosition({ lineNumber: d.line, column: d.column });
+      ed.revealPositionInCenter({ lineNumber: d.line, column: d.column });
+      ed.focus();
+    };
+    window.addEventListener(REVEAL_EVENT, onReveal);
+    return () => window.removeEventListener(REVEAL_EVENT, onReveal);
+  }, [root, rel]);
 
   // Menüden Bul / Değiştir (yalnızca etkin editör paneli yanıtlar)
   useEffect(() => {
