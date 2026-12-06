@@ -70,7 +70,7 @@ export function MenuProvider({ children }: { children: ReactNode }) {
     registry.register("app.settings", () => w().openSettings("connections"));
     registry.register("app.quit", () => api.windowClose());
     registry.register("help.update", () => w().openSettings("update"));
-    registry.register("help.releaseNotes", () => w().openSettings("update"));
+    registry.register("help.releaseNotes", () => w().openReleaseNotes());
     registry.register("help.about", () => w().openSettings("update"));
     registry.register("view.palette", () => w().openOmniBar());
     registry.register("view.resetLayout", () => w().resetLayout());

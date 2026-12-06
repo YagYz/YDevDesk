@@ -28,6 +28,8 @@ import { SyncSettingsContent } from "./SyncSettingsContent";
 import { PluginsSettingsTab, ThemesSettingsTab } from "./ThemesPluginsTabs";
 import { UserCommandsSection } from "./UserCommandsSection";
 import { MODULES } from "../panels/registry";
+import { ReleaseNoteSection } from "./ReleaseNotesModal";
+import { RELEASE_NOTES } from "../lib/releaseNotes";
 import { currentLang, useT } from "../i18n/useT";
 import type { TKey } from "../i18n/index.ts";
 import { CONNECTION_TYPES, hasConnection, newId } from "../lib/settings";
@@ -499,6 +501,20 @@ export function SettingsModal({ onClose, initialTab = "connections" }: { onClose
             )}
 
             {updateMsg && <p className="text-[11px] text-[var(--ok)]">{updateMsg}</p>}
+            <div className="space-y-1.5 pt-1">
+              <div className="text-[11px] font-semibold text-[var(--txt-main)]">Sürüm notları</div>
+              {RELEASE_NOTES.map((n, i) => (
+                <details key={n.version} open={i === 0} className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)]/40 group">
+                  <summary className="flex items-baseline gap-2 px-3 py-2 cursor-pointer select-none list-none">
+                    <span className="font-mono text-[10px] text-[var(--accent)]">v{n.version}</span>
+                    <span className="text-[11px] font-medium text-[var(--txt-main)]">{n.title}</span>
+                  </summary>
+                  <div className="px-3 pb-3 text-xs">
+                    <ReleaseNoteSection note={n} showHeader={false} />
+                  </div>
+                </details>
+              ))}
+            </div>
             <p className="text-[10px] text-[var(--txt-dim)]">
               Otomatik güncelleme kapalıdır; yalnızca buradan tetiklediğinizde GitHub Releases üzerinden indirip kurar.
             </p>

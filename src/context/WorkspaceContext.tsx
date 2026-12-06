@@ -30,6 +30,8 @@ export type WorkspaceActions = {
   openAgentSetup: () => void;
   /** Dosyayı (açılan klasöre göreli) editör panelinde açar/odaklar. */
   openFile: (opts: { root: string; rel: string }) => void;
+  /** Sürüm notları penceresini (güncelleme sonrası açılan pencere) istenen anda açar. */
+  openReleaseNotes: () => void;
 };
 
 export const WorkspaceContext = createContext<WorkspaceActions | null>(null);

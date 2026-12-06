@@ -19,6 +19,7 @@ import { UpdatePopup } from "./components/UpdatePopup";
 import { useSettings } from "./context/SettingsContext";
 import { ReleaseNotesModal } from "./components/ReleaseNotesModal";
 import { useReleaseNotes } from "./lib/useReleaseNotes";
+import { RELEASE_NOTES } from "./lib/releaseNotes";
 import { AgentSetupModal } from "./components/AgentSetupModal";
 import { SyncSetupModal, shouldShowSyncSetupOnLaunch } from "./components/SyncSettingsContent";
 import { api } from "./lib/tauri";
@@ -103,6 +104,7 @@ export default function Workspace() {
   const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
   const { configLoaded } = useSettings();
   const releaseNotes = useReleaseNotes(configLoaded);
+  const [manualNotes, setManualNotes] = useState(false);
   const [showAgentSetup, setShowAgentSetup] = useState(false);
   const [showSyncSetup, setShowSyncSetup] = useState(false);
   const syncPromptCheckedRef = useRef(false);
@@ -460,6 +462,7 @@ export default function Workspace() {
         return ok;
       },
       openAgentSetup: () => setShowAgentSetup(true),
+      openReleaseNotes: () => setManualNotes(true),
       openFile,
     }),
     [openTerminal, openMarkdown, openFile, openPlugin, runInTerminal, toggleModule, openIds, resetLayout, workspaces, saveCurrentWorkspace, loadSavedWorkspace, deleteSavedWorkspace, syncOpen],
@@ -531,9 +534,12 @@ export default function Workspace() {
       {showSyncSetup && !showAgentSetup && <SyncSetupModal onClose={() => setShowSyncSetup(false)} />}
       {knowledgeItem && <KnowledgeModal item={knowledgeItem} onClose={() => setKnowledgeItem(null)} />}
       <ReleaseNotesModal
-        notes={releaseNotes.notes}
-        onClose={releaseNotes.dismiss}
-        onOpenKnowledgeSettings={() => setSettingsTab("knowledge")}
+        notes={manualNotes ? RELEASE_NOTES.slice(0, 3) : releaseNotes.notes}
+        onClose={() => (manualNotes ? setManualNotes(false) : releaseNotes.dismiss())}
+        onOpenKnowledgeSettings={() => {
+          setManualNotes(false);
+          setSettingsTab("knowledge");
+        }}
       />
       <UpdatePopup onOpenDetails={() => setSettingsTab("update")} />
       </MenuProvider>
