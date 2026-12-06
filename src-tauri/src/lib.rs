@@ -8,6 +8,7 @@ mod agents_sessions;
 mod agents_usage;
 mod config;
 mod env_helpers;
+mod fs_editor;
 mod git;
 mod homelab;
 mod knowledge;
@@ -88,6 +89,10 @@ pub fn run() {
             homelab::complete_homelab_task,
             git::list_git_projects,
             git::get_git_status,
+            fs_editor::list_dir,
+            fs_editor::read_file,
+            fs_editor::write_file,
+            fs_editor::stat_file,
             config::load_app_settings,
             config::save_app_settings,
             config::load_session_prefs,
