@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { LibraryEntry } from "./lsp/types";
 import type {
   AgentApplyResult,
   AgentEnvironmentStatus,
@@ -9,6 +10,10 @@ import type {
   AgentStatus,
   DeviceFlowPollResult,
   DeviceFlowStart,
+  ExtensionInfo,
+  ProbeResult,
+  FileContent,
+  FsEntry,
   HomelabConfig,
   KnowledgeEntry,
   KnowledgeSettings,
@@ -114,4 +119,27 @@ export const api = {
   saveCustomTheme: (theme: ThemeManifest, imageDir: string | null) =>
     invoke<ThemeManifest>("save_custom_theme", { theme, imageDir }),
   clearUserThemeImage: () => invoke<void>("clear_user_theme_image"),
+  // Editör / Explorer: yalnızca açılan klasör (root) altında çalışır; Tauri argümanları camelCase.
+  listDir: (root: string, rel: string, showHidden: boolean) =>
+    invoke<FsEntry[]>("list_dir", { root, rel, showHidden }),
+  readFile: (root: string, rel: string) => invoke<FileContent>("read_file", { root, rel }),
+  writeFile: (root: string, rel: string, content: string, expectedMtimeMs?: number) =>
+    invoke<number>("write_file", { root, rel, content, expectedMtimeMs: expectedMtimeMs ?? null }),
+  statFile: (root: string, rel: string) => invoke<number | null>("stat_file", { root, rel }),
+  createEntry: (root: string, rel: string, isDir: boolean) => invoke<void>("create_entry", { root, rel, isDir }),
+  renameEntry: (root: string, fromRel: string, toRel: string) =>
+    invoke<void>("rename_entry", { root, fromRel, toRel }),
+  deleteEntry: (root: string, rel: string, permanent: boolean) =>
+    invoke<void>("delete_entry", { root, rel, permanent }),
+  gitShowHead: (root: string, rel: string) => invoke<string | null>("git_show_head", { root, rel }),
+  // Deklaratif eklentiler
+  listExtensions: () => invoke<ExtensionInfo[]>("list_extensions"),
+  readExtensionFile: (id: string, rel: string) => invoke<string>("read_extension_file", { id, rel }),
+  removeExtension: (id: string) => invoke<void>("remove_extension", { id }),
+  openExtensionsDir: () => invoke<void>("open_extensions_dir"),
+  createSampleExtension: () => invoke<string>("create_sample_extension"),
+  // Eklenti kütüphanesi ve dil sunucusu probe'u (Rust: fetch_extension_index, install_library_extension, lsp_probe)
+  fetchExtensionIndex: () => invoke<LibraryEntry[]>("fetch_extension_index"),
+  installLibraryExtension: (id: string, version: string) => invoke<ExtensionInfo>("install_library_extension", { id, version }),
+  lspProbe: (command: string) => invoke<ProbeResult>("lsp_probe", { command }),
 };

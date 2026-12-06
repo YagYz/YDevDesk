@@ -77,3 +77,84 @@ pub async fn get_git_status(root: String, project: String) -> Result<serde_json:
     .map_err(|e| e.to_string())?
 }
 
+
+/// `git show HEAD:<rel>`: dosyanın HEAD'deki içeriği. İzlenmeyen/HEAD'de olmayan dosya veya
+/// depo olmayan klasör için `Ok(None)`. `rel`, `fs_editor::resolve_in_root` ile doğrulanır.
+#[tauri::command]
+pub fn git_show_head(root: String, rel: String) -> Result<Option<String>, String> {
+    let path = crate::fs_editor::resolve_in_root(&root, &rel)?;
+    let canon_root = std::fs::canonicalize(&root).map_err(|e| format!("Klasör bulunamadı: {}", e))?;
+    let rel_path = path
+        .strip_prefix(&canon_root)
+        .map_err(|_| "Yol klasörün dışına çıkıyor.".to_string())?;
+    let rel_git = rel_path
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().to_string())
+        .collect::<Vec<_>>()
+        .join("/");
+    if rel_git.is_empty() {
+        return Err("Dosya yolu boş.".to_string());
+    }
+    // `HEAD:./yol` depo köküne değil çalışma klasörüne göredir (root alt klasör olabilir).
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(&canon_root)
+        .arg("show")
+        .arg(format!("HEAD:./{}", rel_git))
+        .output()
+        .map_err(|e| format!("git çalıştırılamadı: {}", e))?;
+    if !out.status.success() {
+        return Ok(None);
+    }
+    String::from_utf8(out.stdout)
+        .map(Some)
+        .map_err(|_| "Dosya UTF-8 değil".to_string())
+}
+
+#[cfg(test)]
+mod show_head_tests {
+    use super::*;
+
+    fn git(dir: &std::path::Path, args: &[&str]) -> bool {
+        std::process::Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+            .args(args)
+            .current_dir(dir)
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
+    }
+
+    #[test]
+    fn show_head_returns_committed_content_or_none() {
+        let d = tempfile::tempdir().unwrap();
+        if !git(d.path(), &["--version"]) {
+            eprintln!("git yok, test atlandı");
+            return;
+        }
+        assert!(git(d.path(), &["init", "-q"]));
+        std::fs::create_dir(d.path().join("src")).unwrap();
+        std::fs::write(d.path().join("src/a.txt"), "eski\n").unwrap();
+        assert!(git(d.path(), &["add", "."]));
+        assert!(git(d.path(), &["commit", "-q", "-m", "ilk"]));
+        std::fs::write(d.path().join("src/a.txt"), "yeni\n").unwrap();
+        std::fs::write(d.path().join("izlenmeyen.txt"), "x").unwrap();
+        let root = d.path().to_string_lossy().to_string();
+        assert_eq!(git_show_head(root.clone(), "src/a.txt".into()).unwrap(), Some("eski\n".into()));
+        assert_eq!(git_show_head(root.clone(), "izlenmeyen.txt".into()).unwrap(), None);
+        assert_eq!(git_show_head(root.clone(), "yok.txt".into()).unwrap(), None);
+        // root alt klasör olsa da yol çalışma klasörüne göre çözülür
+        let sub = d.path().join("src").to_string_lossy().to_string();
+        assert_eq!(git_show_head(sub, "a.txt".into()).unwrap(), Some("eski\n".into()));
+        assert!(git_show_head(root.clone(), "../x".into()).is_err());
+        assert!(git_show_head(root, "".into()).is_err());
+    }
+
+    #[test]
+    fn show_head_outside_repo_is_none() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("a.txt"), "x").unwrap();
+        let root = d.path().to_string_lossy().to_string();
+        assert_eq!(git_show_head(root, "a.txt".into()).unwrap(), None);
+    }
+}

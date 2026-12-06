@@ -1,0 +1,5 @@
+{
+  "def": { "prefix": "def", "body": ["def ${1:name}(${2}):", "\t${0:pass}"], "description": "İşlev" },
+  "class": { "prefix": "cls", "body": ["class ${1:Name}:", "\tdef __init__(self${2}):", "\t\t${0:pass}"], "description": "Sınıf" },
+  "if __name__": { "prefix": "ifmain", "body": ["if __name__ == \"__main__\":", "\t${0:main()}"], "description": "Giriş noktası" }
+}

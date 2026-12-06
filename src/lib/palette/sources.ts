@@ -1,8 +1,10 @@
-import { Layers, PanelTop, Palette, Play, Plug, RotateCcw, Settings, SquareTerminal, Undo2, Wrench, Zap } from "lucide-react";
+import { AlertTriangle, Layers, PanelTop, Palette, Play, Plug, RotateCcw, Settings, SquareTerminal, Undo2, Wrench, Zap } from "lucide-react";
 import type { WorkspaceActions } from "../../context/WorkspaceContext";
 import { createModuleSDK } from "../../sdk/moduleSdk";
 import { MODULES } from "../../panels/registry";
 import { hasConnection } from "../settings";
+import { lspActions } from "../lsp/actions";
+import { getServerStatuses } from "../lsp/stores";
 import type { AppSettings, InstalledPlugin, ThemeManifest, UserCommand } from "../../types";
 import type { PaletteItem } from "./search";
 
@@ -17,6 +19,7 @@ export type PaletteContext = {
 };
 
 const SETTINGS_TABS: [string, string][] = [
+  ["general", "Genel"],
   ["connections", "Bağlantılar"],
   ["modules", "Modüller"],
   ["themes", "Temalar"],
@@ -128,6 +131,32 @@ export function coreItems(ctx: PaletteContext): PaletteItem[] {
       group: "Ajanlar",
       icon: Wrench,
       run: () => ws.openAgentSetup(),
+    },
+  );
+
+  items.push(
+    {
+      id: "lsp:restart",
+      title: "Dil sunucusunu yeniden başlat",
+      subtitle: "Çöken/hatalı sunucuları; yoksa tüm sunucuları",
+      keywords: ["lsp", "language server", "dil sunucusu", "restart"],
+      group: "Dil sunucusu",
+      icon: RotateCcw,
+      run: () => {
+        const all = getServerStatuses();
+        const broken = all.filter((s) => s.state === "crashed" || s.state === "error");
+        for (const s of broken.length > 0 ? broken : all) lspActions.restart(s.key);
+      },
+    },
+    {
+      id: "lsp:problems",
+      title: "Sorunlar panelini aç",
+      keywords: ["problems", "tanılama", "hata", "uyarı", "lsp"],
+      group: "Dil sunucusu",
+      icon: AlertTriangle,
+      run: () => {
+        if (!ws.isModuleOpen("problems")) ws.toggleModule("problems");
+      },
     },
   );
 

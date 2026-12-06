@@ -13,6 +13,25 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "1.6.0",
+    title: "Kod editörü, menü çubuğu, dil seçimi ve editör eklentileri",
+    link: `${SITE_URL}/docs#editor`,
+    items: [
+      "Dosya → Klasör Aç ile bir proje klasörü açılır. Explorer panelinde dosya ve klasör oluşturabilir, yeniden adlandırabilir (F2) ve silebilirsin: Delete çöp kutusuna taşır, Shift+Delete onaydan sonra kalıcı siler.",
+      "Dosyalar terminallerle aynı alanda Monaco (VS Code motoru) editöründe açılır: satır numarası, renklendirme, Cmd/Ctrl+S ile kaydetme. Ajan dosyayı diskte değiştirirse editör yenilenir; sende kaydedilmemiş değişiklik varsa sormadan ezmez.",
+      "Editördeki araç çubuğundan \"HEAD ile karşılaştır\" ile dosyanın git HEAD sürümüyle farkını yan yana gör ve oradan düzenlemeye devam et.",
+      "HTML ve CSS'te Emmet (div.kart>h2+p, ul>li*3 sonra Tab) ve HTML'de etiket yazınca kapanış etiketinin otomatik eklenmesi.",
+      "Menü çubuğu: macOS'ta sistem menüsü (tam ekranda fareyi yukarı götürünce açılır), Windows/Linux'ta başlık çubuğunda Dosya, Düzen, Görünüm, Oturum ve Yardım menüleri (Alt ile odaklanır). Modüller, Alanlar ve Ajan kurulumu artık bu menülerde; başlık çubuğu sadeleşti, Ctrl+K kutusu hep ortada.",
+      "Arayüz dili: Ayarlar → Genel altından Türkçe ya da English seç. Yeni eklenen ekranlar iki dilde; eski ekranlar kademeli çevrilecek.",
+      "Editör eklentileri: ~/.config/ydevdesk/extensions/<id>/extension.json ile yeni dil, TextMate grammar, snippet ve tema ekle. Eklentiler kod çalıştırmaz, yalnızca veridir. Görünüm → Modüller → Extensions panelinden yönetilir ve örnek eklenti oluşturulur.",
+      "Yeni açılan modül paneli artık yeni bir sütun açıp diğer panellerin oranını bozmak yerine sağdaki modül grubuna sekme olarak eklenir.",
+      "Dil sunucuları (LSP): C/C++ (clangd), Rust (rust-analyzer) ve Python için VS Code'daki gibi tamamlama (#include <std yazınca stdio.h), hover, imza yardımı, tanıma git ve hata işaretleri. Sunucu kuruluysa kullanılır; değilse Eklentiler panelindeki Kur tuşu kurulum komutunu görünür bir terminalde çalıştırır. Her sunucu ilk kullanımda senin onayınla başlar.",
+      "Eklenti kütüphanesi: Eklentiler panelinden siteden eklenti indirilir (C/C++, Rust, Python ve Node'suz Python Fast/ty). Python eklentisi Node.js gerektirir; kurulumdan önce uyarılır.",
+      "Sorunlar paneli: dil sunucularının hata ve uyarıları (tıklayınca dosya o satırda açılır) ve sunucu günlükleri. Durum çubuğunda hata/uyarı sayısı görünür. Çöken sunucu kendiliğinden yeniden başlar, üst üste çökerse Yeniden başlat tuşuyla elle başlatılır.",
+      "Ayarlar → Sürüm altında geçmiş sürüm notları listelenir; Yardım → Sürüm Notları bu pencereyi istediğin an açar.",
+    ],
+  },
+  {
     version: "1.5.1",
     title: "Bypass tuşu, pencere tuşu stili ve kurulum düzeltmeleri",
     items: [

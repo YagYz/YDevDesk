@@ -1,0 +1,30 @@
+{
+  "id": "ydev-cpp",
+  "name": "C/C++ (clangd)",
+  "version": "1.0.0",
+  "description": "C ve C++ için clangd dil sunucusu: tamamlama, hover, tanıma git, tanılama ve snippet'ler.",
+  "author": "YagYz",
+  "minAppVersion": "1.6.0",
+  "contributes": {
+    "snippets": [
+      { "language": "c", "path": "snippets.json" },
+      { "language": "cpp", "path": "snippets.json" }
+    ],
+    "languageServer": [
+      {
+        "id": "clangd",
+        "languages": ["c", "cpp"],
+        "command": "clangd",
+        "args": ["--background-index"],
+        "rootMarkers": ["compile_commands.json", ".clangd", ".git"],
+        "requires": [],
+        "install": {
+          "description": "clangd (LLVM)",
+          "macos": "brew install llvm",
+          "linux": "sudo apt install clangd",
+          "windows": "winget install LLVM.LLVM"
+        }
+      }
+    ]
+  }
+}

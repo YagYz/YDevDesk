@@ -8,9 +8,12 @@ mod agents_sessions;
 mod agents_usage;
 mod config;
 mod env_helpers;
+mod extensions;
+mod fs_editor;
 mod git;
 mod homelab;
 mod knowledge;
+mod lsp;
 mod platform;
 mod plugins;
 mod pty;
@@ -56,6 +59,8 @@ pub fn run() {
         })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
+        .manage(lsp::LspState::default())
         .manage(TerminalState {
             sessions: Arc::new(Mutex::new(HashMap::new())),
         })
@@ -88,6 +93,25 @@ pub fn run() {
             homelab::complete_homelab_task,
             git::list_git_projects,
             git::get_git_status,
+            git::git_show_head,
+            fs_editor::list_dir,
+            fs_editor::read_file,
+            fs_editor::write_file,
+            fs_editor::stat_file,
+            fs_editor::create_entry,
+            fs_editor::rename_entry,
+            fs_editor::delete_entry,
+            extensions::list_extensions,
+            extensions::read_extension_file,
+            extensions::remove_extension,
+            extensions::open_extensions_dir,
+            extensions::create_sample_extension,
+            extensions::fetch_extension_index,
+            extensions::install_library_extension,
+            lsp::lsp_probe,
+            lsp::lsp_start,
+            lsp::lsp_send,
+            lsp::lsp_stop,
             config::load_app_settings,
             config::save_app_settings,
             config::load_session_prefs,
@@ -137,8 +161,10 @@ pub fn run() {
         ])
         .build(context)
         .expect("error while building tauri application")
-        .run(|_app, event| {
+        .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
+                // Uygulama kapanınca artık dil sunucusu süreci kalmasın.
+                lsp::stop_all(&app.state::<lsp::LspState>());
                 knowledge::heartbeat::clear();
             }
         });

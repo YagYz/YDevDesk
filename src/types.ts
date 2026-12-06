@@ -273,6 +273,8 @@ export type ThemeOverrides = {
 export type WindowControlsStyle = "mac" | "windows";
 
 export type AppSettings = {
+  /** Arayüz dili; yoksa sistem dilinden seçilir. */
+  language?: "tr" | "en";
   window_controls?: WindowControlsStyle;
   notifications: NotificationSettings;
   connections: Connection[];
@@ -281,7 +283,32 @@ export type AppSettings = {
   terminal_presets: TerminalPreset[];
   theme_id?: string;
   theme_overrides?: ThemeOverrides;
+  /** Explorer'da son açılan klasörler (en yeni başta). */
+  recent_folders?: string[];
+  /** Kullanıcının çalıştırmasına izin verdiği dil sunucuları (`trustKey` değerleri). */
+  trusted_servers?: string[];
+  /** Devre dışı bırakılan eklenti kimlikleri. */
+  disabled_extensions?: string[];
 };
+
+/** Editör: `list_dir` girdisi. */
+export type FsEntry = { name: string; is_dir: boolean; size: number };
+export type FileContent = { content: string; mtime_ms: number };
+
+/** Deklaratif eklenti (Rust `list_extensions`); `contributes` ham JSON'dur. */
+export type ExtensionInfo = {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  author: string;
+  min_app_version?: string | null;
+  contributes: unknown;
+  error?: string | null;
+};
+
+/** `lsp_probe` sonucu: dil sunucusu / önkoşul ikilisi makinede bulundu mu. */
+export type ProbeResult = { found: boolean; path?: string | null; version?: string | null };
 
 export type UpdateCheckResult = {
   current_version: string;

@@ -1,0 +1,38 @@
+{
+  "id": "ydev-python",
+  "name": "Python (Pyright)",
+  "version": "1.0.0",
+  "description": "Python için Pyright dil sunucusu (Pylance motoru). Node.js gerektirir.",
+  "author": "YagYz",
+  "minAppVersion": "1.6.0",
+  "contributes": {
+    "snippets": [{ "language": "python", "path": "snippets.json" }],
+    "languageServer": [
+      {
+        "id": "pyright",
+        "languages": ["python"],
+        "command": "pyright-langserver",
+        "args": ["--stdio"],
+        "rootMarkers": ["pyproject.toml", "setup.py", "requirements.txt", ".git"],
+        "requires": [
+          {
+            "name": "Node.js",
+            "binary": "node",
+            "why": "Pyright Node.js ile çalışır",
+            "install": {
+              "macos": "brew install node",
+              "linux": "sudo apt install nodejs npm",
+              "windows": "winget install OpenJS.NodeJS.LTS"
+            }
+          }
+        ],
+        "install": {
+          "description": "Pyright (npm)",
+          "macos": "npm install -g pyright",
+          "linux": "npm install -g pyright",
+          "windows": "npm install -g pyright"
+        }
+      }
+    ]
+  }
+}

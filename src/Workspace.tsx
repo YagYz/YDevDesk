@@ -4,10 +4,16 @@ import { Maximize2, Minimize2, Plus } from "lucide-react";
 import { WorkspaceContext, type WorkspaceActions } from "./context/WorkspaceContext";
 import { useData } from "./context/DataContext";
 import { terminalManager } from "./lib/terminalManager";
-import { DOCK_COMPONENTS, MARKDOWN_COMPONENT, PLUGIN_COMPONENT, TERMINAL_COMPONENT } from "./panels/registry";
-import { addModuleDefault, buildDefaultLayout, clearSavedLayout, hasTerminal, LAYOUT_KEY, MAIN_TERMINAL_ID, markdownPanelId, newTerminalId, saveLayout } from "./lib/layout";
+import { DOCK_COMPONENTS, EDITOR_COMPONENT, MARKDOWN_COMPONENT, PLUGIN_COMPONENT, TERMINAL_COMPONENT } from "./panels/registry";
+import { addModuleDefault, buildDefaultLayout, clearSavedLayout, editorPanelId, findRightModuleGroupId, hasTerminal, modulePosition, LAYOUT_KEY, MAIN_TERMINAL_ID, markdownPanelId, newTerminalId, pruneMissingEditors, saveLayout } from "./lib/layout";
+import { panelRemoved } from "./lib/editor/editorRegistry";
+import EditorTab from "./panels/EditorTab";
 import { deleteWorkspacePreset, loadWorkspaces, saveWorkspacePreset, type SavedWorkspace } from "./lib/workspaces";
 import { TitleBar } from "./components/TitleBar";
+import { MenuProvider } from "./menu/MenuProvider";
+import { MenuEffects } from "./menu/MenuEffects";
+import { LspBridge } from "./lib/lsp/LspBridge";
+import { LspTrustPrompt } from "./components/LspTrustPrompt";
 import { StatusBar } from "./components/StatusBar";
 import { OmniBar } from "./components/OmniBar";
 import { SettingsModal, type SettingsTab } from "./components/SettingsModal";
@@ -15,6 +21,7 @@ import { UpdatePopup } from "./components/UpdatePopup";
 import { useSettings } from "./context/SettingsContext";
 import { ReleaseNotesModal } from "./components/ReleaseNotesModal";
 import { useReleaseNotes } from "./lib/useReleaseNotes";
+import { RELEASE_NOTES } from "./lib/releaseNotes";
 import { AgentSetupModal } from "./components/AgentSetupModal";
 import { SyncSetupModal, shouldShowSyncSetupOnLaunch } from "./components/SyncSettingsContent";
 import { api } from "./lib/tauri";
@@ -28,6 +35,7 @@ import {
   type RecoverySnapshot,
 } from "./lib/recovery";
 import type { Knowledge } from "./types";
+import { useEditorBridge } from "./lib/editor/useEditorBridge";
 
 function HeaderActions({ containerApi, group, panels }: IDockviewHeaderActionsProps) {
   const [maximized, setMaximized] = useState(false);
@@ -98,6 +106,7 @@ export default function Workspace() {
   const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
   const { configLoaded } = useSettings();
   const releaseNotes = useReleaseNotes(configLoaded);
+  const [manualNotes, setManualNotes] = useState(false);
   const [showAgentSetup, setShowAgentSetup] = useState(false);
   const [showSyncSetup, setShowSyncSetup] = useState(false);
   const syncPromptCheckedRef = useRef(false);
@@ -160,6 +169,27 @@ export default function Workspace() {
     api.getPanel(id)?.api.setActive();
   }, [resolveCenterPosition]);
 
+  const openFile = useCallback<WorkspaceActions["openFile"]>((opts) => {
+    const api = apiRef.current;
+    if (!api) return;
+    const id = editorPanelId(opts.root, opts.rel);
+    const existing = api.getPanel(id);
+    if (existing) {
+      existing.api.setActive();
+      return;
+    }
+    api.addPanel({
+      id,
+      component: EDITOR_COMPONENT,
+      tabComponent: "editor",
+      title: opts.rel.split("/").pop() || opts.rel,
+      params: { root: opts.root, rel: opts.rel },
+      renderer: "always",
+      position: resolveCenterPosition(api),
+    });
+    api.getPanel(id)?.api.setActive();
+  }, [resolveCenterPosition]);
+
   const openPlugin = useCallback<WorkspaceActions["openPlugin"]>((plugin) => {
     const api = apiRef.current;
     if (!api) return;
@@ -169,14 +199,14 @@ export default function Workspace() {
       existing.api.setActive();
       return;
     }
-    const anchor = api.panels.find((p) => p.api.component === TERMINAL_COMPONENT) ?? api.panels[0];
+    const rightGroup = findRightModuleGroupId(api);
     api.addPanel({
       id,
       component: PLUGIN_COMPONENT,
       title: plugin.name,
       params: { pluginId: plugin.id, name: plugin.name, permissions: plugin.permissions },
-      initialWidth: plugin.width || 320,
-      position: anchor ? { referencePanel: anchor.id, direction: "right" } : undefined,
+      ...(rightGroup ? {} : { initialWidth: plugin.width || 320 }),
+      position: modulePosition(api),
     });
     api.getPanel(id)?.api.setActive();
   }, []);
@@ -266,6 +296,7 @@ export default function Workspace() {
           api.clear();
         }
       }
+      if (restored) void pruneMissingEditors(api);
       if (!restored) buildDefaultLayout(api, settings);
       else if (!hasTerminal(api)) {
         api.addPanel({ id: MAIN_TERMINAL_ID, component: TERMINAL_COMPONENT, title: "Terminal", params: { kind: "shell" }, renderer: "always" });
@@ -278,6 +309,7 @@ export default function Workspace() {
       }
 
       api.onDidRemovePanel((p) => {
+        if (p.api.component === EDITOR_COMPONENT) panelRemoved(p.id);
         if (restoringRef.current) return;
         panelHistory.recordClosedPanel(api, p);
         if (p.api.component === TERMINAL_COMPONENT) {
@@ -432,13 +464,19 @@ export default function Workspace() {
         return ok;
       },
       openAgentSetup: () => setShowAgentSetup(true),
+      openReleaseNotes: () => setManualNotes(true),
+      openFile,
     }),
-    [openTerminal, openMarkdown, openPlugin, runInTerminal, toggleModule, openIds, resetLayout, workspaces, saveCurrentWorkspace, loadSavedWorkspace, deleteSavedWorkspace, syncOpen],
+    [openTerminal, openMarkdown, openFile, openPlugin, runInTerminal, toggleModule, openIds, resetLayout, workspaces, saveCurrentWorkspace, loadSavedWorkspace, deleteSavedWorkspace, syncOpen],
   );
 
+  useEditorBridge(() => apiRef.current, actions);
 
   return (
     <WorkspaceContext.Provider value={actions}>
+      <MenuProvider>
+      <MenuEffects />
+      <LspBridge />
       <div className="h-full w-full flex flex-col bg-[var(--bg)]">
         <TitleBar onSettings={() => setSettingsTab("connections")} />
         {crashBanner && (
@@ -485,12 +523,14 @@ export default function Workspace() {
           <DockviewReact
             className="dockview-theme-ydesk"
             components={DOCK_COMPONENTS}
+            tabComponents={{ editor: EditorTab }}
             rightHeaderActionsComponent={HeaderActions}
             watermarkComponent={Watermark}
             onReady={onReady}
           />
         </main>
         <StatusBar />
+        <LspTrustPrompt />
       </div>
       {showOmni && <OmniBar onClose={() => setShowOmni(false)} />}
       {settingsTab && <SettingsModal initialTab={settingsTab} onClose={() => setSettingsTab(null)} />}
@@ -498,11 +538,15 @@ export default function Workspace() {
       {showSyncSetup && !showAgentSetup && <SyncSetupModal onClose={() => setShowSyncSetup(false)} />}
       {knowledgeItem && <KnowledgeModal item={knowledgeItem} onClose={() => setKnowledgeItem(null)} />}
       <ReleaseNotesModal
-        notes={releaseNotes.notes}
-        onClose={releaseNotes.dismiss}
-        onOpenKnowledgeSettings={() => setSettingsTab("knowledge")}
+        notes={manualNotes ? RELEASE_NOTES.slice(0, 3) : releaseNotes.notes}
+        onClose={() => (manualNotes ? setManualNotes(false) : releaseNotes.dismiss())}
+        onOpenKnowledgeSettings={() => {
+          setManualNotes(false);
+          setSettingsTab("knowledge");
+        }}
       />
       <UpdatePopup onOpenDetails={() => setSettingsTab("update")} />
+      </MenuProvider>
     </WorkspaceContext.Provider>
   );
 }
