@@ -8,6 +8,7 @@ mod agents_sessions;
 mod agents_usage;
 mod config;
 mod env_helpers;
+mod extensions;
 mod fs_editor;
 mod git;
 mod homelab;
@@ -96,6 +97,11 @@ pub fn run() {
             fs_editor::create_entry,
             fs_editor::rename_entry,
             fs_editor::delete_entry,
+            extensions::list_extensions,
+            extensions::read_extension_file,
+            extensions::remove_extension,
+            extensions::open_extensions_dir,
+            extensions::create_sample_extension,
             config::load_app_settings,
             config::save_app_settings,
             config::load_session_prefs,
