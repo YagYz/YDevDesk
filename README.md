@@ -95,6 +95,27 @@ curl -fsSL https://raw.githubusercontent.com/YagYz/YDevDesk/main/install.sh | ba
 
 ---
 
+## ✍️ Editör, Menü ve Eklentiler
+
+- **Editör:** Dosya → *Klasör Aç*; Explorer paneli dosya/klasör oluşturma, yeniden adlandırma (`F2`) ve silme (`Delete` çöp kutusuna, `Shift+Delete` kalıcı) sunar. Dosyalar Monaco editöründe açılır, ajanların diskte yaptığı değişiklikler algılanır, *HEAD ile karşılaştır* ile diff görülür.
+- **Menü:** macOS'ta sistem menüsü, Windows/Linux'ta başlık çubuğunda uygulama içi menü (`Alt` ile odak).
+- **Dil:** Ayarlar → Genel → Türkçe / English.
+- **Eklentiler (veri tabanlı):** `<ayar klasörü>/extensions/<id>/extension.json`. Dil, TextMate grammar, snippet ve tema eklenir; eklenti kod çalıştırmaz.
+
+```json
+{
+  "id": "ydev-php", "name": "PHP", "version": "1.0.0", "minAppVersion": "1.6.0",
+  "contributes": {
+    "languages": [{ "id": "php", "aliases": ["PHP"], "extensions": [".php"], "configuration": "./language-configuration.json" }],
+    "grammars": [{ "language": "php", "scopeName": "source.php", "path": "./php.tmLanguage.json" }],
+    "snippets": [{ "language": "php", "path": "./snippets.json" }],
+    "themes": [{ "label": "Gece", "uiTheme": "vs-dark", "path": "./gece.json" }]
+  }
+}
+```
+
+`languageServer`, `commands`, `menus` ve `keybindings` alanları ileride kullanılmak üzere ayrılmıştır; şimdilik okunur ama yok sayılır.
+
 ## 🔒 Güvenlik ve Gizlilik
 
 - **Yerel Öncelikli (Local-First):** Hiçbir analitik, izleyici veya zorunlu bulut hesabı yoktur.
