@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { LibraryEntry } from "./lsp/types";
 import type {
   AgentApplyResult,
   AgentEnvironmentStatus,
@@ -10,6 +11,7 @@ import type {
   DeviceFlowPollResult,
   DeviceFlowStart,
   ExtensionInfo,
+  ProbeResult,
   FileContent,
   FsEntry,
   HomelabConfig,
@@ -136,4 +138,8 @@ export const api = {
   removeExtension: (id: string) => invoke<void>("remove_extension", { id }),
   openExtensionsDir: () => invoke<void>("open_extensions_dir"),
   createSampleExtension: () => invoke<string>("create_sample_extension"),
+  // Eklenti kütüphanesi ve dil sunucusu probe'u (Rust: fetch_extension_index, install_library_extension, lsp_probe)
+  fetchExtensionIndex: () => invoke<LibraryEntry[]>("fetch_extension_index"),
+  installLibraryExtension: (id: string, version: string) => invoke<ExtensionInfo>("install_library_extension", { id, version }),
+  lspProbe: (command: string) => invoke<ProbeResult>("lsp_probe", { command }),
 };
