@@ -12,6 +12,10 @@ import { api } from "../lib/tauri";
 import { useVisibilityPoll } from "../lib/useVisibilityPoll";
 import type { monaco as MonacoNs } from "../lib/editor/monacoSetup";
 
+import { closingTagFor } from "../lib/editor/autoCloseTag";
+
+const AUTO_CLOSE_LANGS = new Set(["html", "handlebars", "razor"]);
+
 type Params = { root: string; rel: string };
 type Banner = "conflict" | "deleted" | null;
 
@@ -175,6 +179,27 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
           fontSize: 13,
           fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
           tabSize: 2,
+          tabCompletion: "on",
+          quickSuggestions: { other: true, comments: false, strings: true },
+          autoClosingBrackets: "languageDefined",
+          autoClosingQuotes: "languageDefined",
+          linkedEditing: true,
+        });
+        // HTML'de `<div>` yazınca `</div>` otomatik eklenir (tek karakterlik `>` girişi)
+        const typeSub = model.onDidChangeContent((ev) => {
+          if (ev.isUndoing || ev.isRedoing || ev.changes.length !== 1) return;
+          const ch = ev.changes[0];
+          if (ch.text !== ">" || ch.rangeLength !== 0 || !AUTO_CLOSE_LANGS.has(model.getLanguageId())) return;
+          const line = ch.range.startLineNumber;
+          const col = ch.range.startColumn + 1;
+          window.setTimeout(() => {
+            const pos = editor.getPosition();
+            if (model.isDisposed() || !pos || pos.lineNumber !== line || pos.column !== col) return;
+            const closing = closingTagFor(model.getValueInRange({ startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: col }));
+            if (!closing) return;
+            editor.executeEdits("auto-close-tag", [{ range: { startLineNumber: line, startColumn: col, endLineNumber: line, endColumn: col }, text: closing }]);
+            editor.setPosition(pos);
+          }, 0);
         });
         editorRef.current = editor;
         editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => void saveRef.current());
@@ -187,6 +212,7 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
         disposeEditor = () => {
           cache.setMeta(key, { mtime: mtimeRef.current, savedVersion: savedVersionRef.current });
           sub.dispose();
+          typeSub.dispose();
           editor.dispose();
           editorRef.current = null;
         };

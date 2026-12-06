@@ -5,7 +5,7 @@ import { WorkspaceContext, type WorkspaceActions } from "./context/WorkspaceCont
 import { useData } from "./context/DataContext";
 import { terminalManager } from "./lib/terminalManager";
 import { DOCK_COMPONENTS, EDITOR_COMPONENT, MARKDOWN_COMPONENT, PLUGIN_COMPONENT, TERMINAL_COMPONENT } from "./panels/registry";
-import { addModuleDefault, buildDefaultLayout, clearSavedLayout, editorPanelId, hasTerminal, LAYOUT_KEY, MAIN_TERMINAL_ID, markdownPanelId, newTerminalId, pruneMissingEditors, saveLayout } from "./lib/layout";
+import { addModuleDefault, buildDefaultLayout, clearSavedLayout, editorPanelId, findRightModuleGroupId, hasTerminal, modulePosition, LAYOUT_KEY, MAIN_TERMINAL_ID, markdownPanelId, newTerminalId, pruneMissingEditors, saveLayout } from "./lib/layout";
 import { panelRemoved } from "./lib/editor/editorRegistry";
 import EditorTab from "./panels/EditorTab";
 import { deleteWorkspacePreset, loadWorkspaces, saveWorkspacePreset, type SavedWorkspace } from "./lib/workspaces";
@@ -195,14 +195,14 @@ export default function Workspace() {
       existing.api.setActive();
       return;
     }
-    const anchor = api.panels.find((p) => p.api.component === TERMINAL_COMPONENT) ?? api.panels[0];
+    const rightGroup = findRightModuleGroupId(api);
     api.addPanel({
       id,
       component: PLUGIN_COMPONENT,
       title: plugin.name,
       params: { pluginId: plugin.id, name: plugin.name, permissions: plugin.permissions },
-      initialWidth: plugin.width || 320,
-      position: anchor ? { referencePanel: anchor.id, direction: "right" } : undefined,
+      ...(rightGroup ? {} : { initialWidth: plugin.width || 320 }),
+      position: modulePosition(api),
     });
     api.getPanel(id)?.api.setActive();
   }, []);

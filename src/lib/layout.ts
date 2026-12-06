@@ -1,5 +1,6 @@
 import type { DockviewApi } from "dockview-react";
-import { EDITOR_COMPONENT, MODULE_MAP, TERMINAL_COMPONENT } from "../panels/registry";
+import { EDITOR_COMPONENT, MARKDOWN_COMPONENT, MODULE_MAP, TERMINAL_COMPONENT } from "../panels/registry";
+import { pickRightModuleGroup } from "./dockPlacement";
 import { api as tauriApi } from "./tauri";
 import { hasConnection } from "./settings";
 import type { AppSettings } from "../types";
@@ -91,7 +92,37 @@ export function buildDefaultLayout(api: DockviewApi, settings?: AppSettings) {
   api.getPanel(MAIN_TERMINAL_ID)?.api.setActive();
 }
 
-export function addModuleDefault(api: DockviewApi, id: string) {
+/** Terminalin sağındaki mevcut modül grubunun kimliği (yoksa null). Yeni modüller yeni sütun açmak yerine buna sekme olur. */
+export function findRightModuleGroupId(api: DockviewApi): string | null {
+  const term = api.panels.find((p) => p.api.component === TERMINAL_COMPONENT);
+  if (!term) return null;
+  const termRect = term.group.element.getBoundingClientRect();
+  const candidates = api.groups
+    .filter((g) => g.id !== term.group.id && g.panels.some((p) => ![TERMINAL_COMPONENT, MARKDOWN_COMPONENT, EDITOR_COMPONENT].includes(p.api.component)))
+    .map((g) => {
+      const r = g.element.getBoundingClientRect();
+      return { id: g.id, left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    });
+  return pickRightModuleGroup(candidates, termRect.right);
+}
+
+/** Yeni modül/eklenti paneli için konum: sağdaki modül grubuna sekme; yoksa terminalin sağında yeni sütun. */
+export function modulePosition(api: DockviewApi): Parameters<DockviewApi["addPanel"]>[0]["position"] {
+  const groupId = findRightModuleGroupId(api);
+  if (groupId) return { referenceGroup: groupId };
   const anchor = api.panels.find((p) => p.api.component === TERMINAL_COMPONENT) ?? api.panels[0];
-  addModule(api, id, anchor ? { referencePanel: anchor.id, direction: "right" } : undefined);
+  return anchor ? { referencePanel: anchor.id, direction: "right" } : undefined;
+}
+
+export function addModuleDefault(api: DockviewApi, id: string) {
+  const def = MODULE_MAP[id];
+  const groupId = findRightModuleGroupId(api);
+  // Mevcut gruba sekme olarak eklerken boyut verilmez: diğer panellerin oranları bozulmasın.
+  api.addPanel({
+    id,
+    component: id,
+    title: def.title,
+    position: modulePosition(api),
+    ...(groupId ? {} : { initialWidth: def.width }),
+  });
 }

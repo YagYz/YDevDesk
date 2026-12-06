@@ -4,6 +4,7 @@ import JsonWorker from "monaco-editor/language/json/json.worker?worker";
 import CssWorker from "monaco-editor/language/css/css.worker?worker";
 import HtmlWorker from "monaco-editor/language/html/html.worker?worker";
 import TsWorker from "monaco-editor/language/typescript/ts.worker?worker";
+import { emmetCSS, emmetHTML } from "emmet-monaco-es";
 import { getEditorThemeChoice, isKnownTheme, subscribeEditorTheme } from "./themeChoice.ts";
 
 export { monaco };
@@ -173,6 +174,14 @@ export function setupMonaco(): void {
     },
   };
   applyEditorTheme();
+
+  // Emmet (div.class>ul>li*3 + Tab) VS Code'daki gibi HTML ve CSS'te çalışır
+  try {
+    emmetHTML(monaco);
+    emmetCSS(monaco);
+  } catch (e) {
+    console.warn("Emmet kurulamadı:", e);
+  }
 
   // Uygulama teması değişince (CSS değişkenleri :root style'ında yazılır) Monaco temasını yenile
   let timer: number | undefined;
