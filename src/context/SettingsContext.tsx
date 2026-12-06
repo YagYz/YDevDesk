@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api } from "../lib/tauri";
 import { deriveConfig, getProjectRoots, normalizeSettings } from "../lib/settings";
 import { applyTheme, DEFAULT_THEME_ID } from "../lib/themes";
+import { currentLang } from "../i18n/useT";
 import type { AppSettings, HomelabConfig, InstalledPlugin, ThemeManifest } from "../types";
 
 const DEFAULT_CONFIG: HomelabConfig = {
@@ -81,6 +82,10 @@ export function SettingsProvider({
     const found = themes.find((t) => t.id === targetId) ?? themes.find((t) => t.id === DEFAULT_THEME_ID) ?? themes[0];
     applyTheme(found, settings.theme_overrides);
   }, [themes, settings.theme_id, settings.theme_overrides]);
+
+  useEffect(() => {
+    document.documentElement.lang = currentLang(settings.language);
+  }, [settings.language]);
 
   const config = useMemo(() => deriveConfig(settings.connections), [settings.connections]);
   const projectRoots = useMemo(() => getProjectRoots(settings.connections), [settings.connections]);

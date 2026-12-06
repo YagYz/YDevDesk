@@ -5,6 +5,7 @@ import {
   Brain,
   CheckCircle2,
   Download,
+  Globe,
   LayoutGrid,
   Link2,
   Loader2,
@@ -27,14 +28,17 @@ import { SyncSettingsContent } from "./SyncSettingsContent";
 import { PluginsSettingsTab, ThemesSettingsTab } from "./ThemesPluginsTabs";
 import { UserCommandsSection } from "./UserCommandsSection";
 import { MODULES } from "../panels/registry";
+import { currentLang, useT } from "../i18n/useT";
+import type { TKey } from "../i18n/index.ts";
 import { CONNECTION_TYPES, hasConnection, newId } from "../lib/settings";
 import { playChime } from "../lib/sound";
 import { notify } from "../lib/notify";
 import type { AppSettings, Connection, ConnectionType, UpdateCheckResult, WindowControlsStyle } from "../types";
 
-export type SettingsTab = "connections" | "modules" | "themes" | "plugins" | "commands" | "notifications" | "agents" | "knowledge" | "sync" | "update";
+export type SettingsTab = "general" | "connections" | "modules" | "themes" | "plugins" | "commands" | "notifications" | "agents" | "knowledge" | "sync" | "update";
 
-const TABS: { id: SettingsTab; label: string; icon: LucideIcon }[] = [
+const TABS: { id: SettingsTab; label: string; labelKey?: TKey; icon: LucideIcon }[] = [
+  { id: "general", label: "Genel", labelKey: "general.title", icon: Globe },
   { id: "connections", label: "Bağlantılar", icon: Link2 },
   { id: "modules", label: "Modüller", icon: LayoutGrid },
   { id: "themes", label: "Temalar", icon: Palette },
@@ -54,6 +58,7 @@ const iconBtn = "p-1.5 rounded-md text-[var(--txt-dim)] hover:text-[var(--err)] 
 export function SettingsModal({ onClose, initialTab = "connections" }: { onClose: () => void; initialTab?: SettingsTab }) {
   const { settings, saveSettings } = useData();
   const ws = useWorkspace();
+  const tr = useT();
   const [draft, setDraft] = useState<AppSettings>(settings);
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [error, setError] = useState("");
@@ -184,13 +189,28 @@ export function SettingsModal({ onClose, initialTab = "connections" }: { onClose
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{t.label}</span>
+                  <span className="truncate">{t.labelKey ? tr(t.labelKey) : t.label}</span>
                 </button>
               );
             })}
           </nav>
 
           <div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-5">
+
+        {tab === "general" && (
+          <div className="space-y-2.5">
+            <label className="block text-xs text-[var(--txt-muted)]">{tr("general.language")}</label>
+            <select
+              value={currentLang(draft.language)}
+              onChange={(e) => setDraft({ ...draft, language: e.target.value as "tr" | "en" })}
+              className={input}
+            >
+              <option value="tr">{tr("general.language.tr")}</option>
+              <option value="en">{tr("general.language.en")}</option>
+            </select>
+            <p className="text-[10px] text-[var(--txt-dim)]">{tr("general.language.hint")}</p>
+          </div>
+        )}
 
         {tab === "connections" && (
           <div className="space-y-2.5">

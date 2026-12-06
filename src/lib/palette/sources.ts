@@ -17,6 +17,7 @@ export type PaletteContext = {
 };
 
 const SETTINGS_TABS: [string, string][] = [
+  ["general", "Genel"],
   ["connections", "Bağlantılar"],
   ["modules", "Modüller"],
   ["themes", "Temalar"],

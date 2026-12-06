@@ -273,6 +273,8 @@ export type ThemeOverrides = {
 export type WindowControlsStyle = "mac" | "windows";
 
 export type AppSettings = {
+  /** Arayüz dili; yoksa sistem dilinden seçilir. */
+  language?: "tr" | "en";
   window_controls?: WindowControlsStyle;
   notifications: NotificationSettings;
   connections: Connection[];
