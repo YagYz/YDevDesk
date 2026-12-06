@@ -1,1 +1,18 @@
-{}
+{
+  "problems.title": "Sorunlar",
+  "problems.tab.diagnostics": "Tanılamalar",
+  "problems.tab.log": "Günlük",
+  "problems.severity.error": "Hata",
+  "problems.severity.warning": "Uyarı",
+  "problems.severity.info": "Bilgi",
+  "problems.severity.hint": "İpucu",
+  "problems.empty": "Sorun yok",
+  "problems.emptyHint": "Açık dosyalarda dil sunucusu hata veya uyarı bildirmedi.",
+  "problems.outsideRoot": "Dosya sunucu kökünün dışında; açılamadı.",
+  "problems.log.empty": "Günlük boş",
+  "problems.log.emptyHint": "Sunucu başlama, çökme ve stderr çıktıları burada görünür.",
+  "problems.log.all": "Tüm sunucular",
+  "problems.log.filter": "Sunucuya göre filtrele",
+  "problems.log.clear": "Temizle",
+  "problems.status.title": "{errors} hata, {warnings} uyarı — Sorunlar panelini aç/kapat"
+}

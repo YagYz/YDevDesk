@@ -3,12 +3,19 @@ import { useAgent, useHomelab } from "../context/DataContext";
 import { formatClock, formatSpeed } from "../lib/format";
 import { Dot } from "./ui";
 import { api } from "../lib/tauri";
+import { AlertCircle, AlertTriangle } from "lucide-react";
+import { useWorkspace } from "../context/WorkspaceContext";
+import { useT } from "../i18n/useT";
+import { diagnosticCounts, useDiagnostics } from "../lib/lsp/stores";
 
 export function StatusBar() {
   const { agent } = useAgent();
   const { network, hubStatus } = useHomelab();
   const [clock, setClock] = useState(() => formatClock(new Date()));
   const [version, setVersion] = useState("");
+  const t = useT();
+  const ws = useWorkspace();
+  const problems = diagnosticCounts(useDiagnostics());
 
   useEffect(() => {
     api.appVersion().then(setVersion).catch(() => {});
@@ -36,6 +43,20 @@ export function StatusBar() {
             <Dot tone={netTone} /> YNetMon{network.status === "live" ? ` ↓${formatSpeed(network.rx_bps)} ↑${formatSpeed(network.tx_bps)}` : ""}
           </span>
         )}
+        <button
+          className="flex items-center gap-2 shrink-0 hover:text-[var(--txt-main)]"
+          title={t("problems.status.title", { errors: problems.errors, warnings: problems.warnings })}
+          onClick={() => ws.toggleModule("problems")}
+        >
+          <span className={`flex items-center gap-0.5 ${problems.errors > 0 ? "text-[var(--err)]" : ""}`}>
+            <AlertCircle className="w-3 h-3" />
+            {problems.errors}
+          </span>
+          <span className={`flex items-center gap-0.5 ${problems.warnings > 0 ? "text-[var(--warn)]" : ""}`}>
+            <AlertTriangle className="w-3 h-3" />
+            {problems.warnings}
+          </span>
+        </button>
         <span className="shrink-0">{agent.active_sessions_count} oturum</span>
         {version && <span className="shrink-0 text-[var(--txt-dim)]">v{version}</span>}
         <span className="shrink-0 text-[var(--txt-main)]">{clock}</span>

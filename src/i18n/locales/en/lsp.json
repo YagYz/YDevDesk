@@ -1,1 +1,18 @@
-{}
+{
+  "problems.title": "Problems",
+  "problems.tab.diagnostics": "Diagnostics",
+  "problems.tab.log": "Log",
+  "problems.severity.error": "Error",
+  "problems.severity.warning": "Warning",
+  "problems.severity.info": "Info",
+  "problems.severity.hint": "Hint",
+  "problems.empty": "No problems",
+  "problems.emptyHint": "The language server reported no errors or warnings in open files.",
+  "problems.outsideRoot": "File is outside the server root; cannot open it.",
+  "problems.log.empty": "Log is empty",
+  "problems.log.emptyHint": "Server start, crash and stderr output appears here.",
+  "problems.log.all": "All servers",
+  "problems.log.filter": "Filter by server",
+  "problems.log.clear": "Clear",
+  "problems.status.title": "{errors} errors, {warnings} warnings — toggle Problems panel"
+}
