@@ -114,7 +114,7 @@ curl -fsSL https://raw.githubusercontent.com/YagYz/YDevDesk/main/install.sh | ba
 }
 ```
 
-`languageServer`, `commands`, `menus` ve `keybindings` alanları ileride kullanılmak üzere ayrılmıştır; şimdilik okunur ama yok sayılır.
+**Dil sunucuları (LSP):** `contributes.languageServer` (`command`, `args`, `languages`, `rootMarkers`, `requires`, `install`) ile bir dil sunucusu tanımlanır. Sunucu kuruluysa kullanılır, değilse Eklentiler panelindeki Kur tuşu `install` komutunu görünür bir terminalde çalıştırır; sunucu ilk kullanımda kullanıcı onayı ister. Eklentiler siteden (`ydevdesk.yagizpesker.com/extensions/`) indirilir. `commands`, `menus` ve `keybindings` alanları ileride kullanılmak üzere ayrılmıştır; şimdilik okunur ama yok sayılır.
 
 ## 🔒 Güvenlik ve Gizlilik
 

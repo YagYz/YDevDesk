@@ -838,4 +838,38 @@ mod tests {
         wait_event(&rx, "lsp-exit-g");
         assert!(st.pid_of("g").is_none());
     }
+
+    /// Gerçek `clangd` ile uçtan uca: Rust çerçeveleme + olay yolu `initialize` cevabını getiriyor mu?
+    /// Elle çalıştır: `cargo test real_clangd -- --ignored` (clangd kurulu değilse atlanır).
+    #[cfg(unix)]
+    #[test]
+    #[ignore]
+    fn real_clangd_initialize() {
+        if resolve_command("clangd").is_none() {
+            eprintln!("clangd kurulu değil; atlandı");
+            return;
+        }
+        let st = LspState::default();
+        let (emit, rx) = channel_emitter();
+        st.start(emit, "rc", "clangd", &[], "/tmp").unwrap();
+        st.send(
+            "rc",
+            r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":"file:///tmp","capabilities":{}}}"#,
+        )
+        .unwrap();
+        let end = Instant::now() + Duration::from_secs(20);
+        let mut got = None;
+        while Instant::now() < end {
+            if let Ok((ev, v)) = rx.recv_timeout(Duration::from_millis(500)) {
+                if ev == "lsp-msg-rc" {
+                    got = Some(v);
+                    break;
+                }
+            }
+        }
+        st.stop("rc");
+        let msg = got.expect("clangd cevap vermedi");
+        let text = msg.as_str().expect("mesaj metin olmalı");
+        assert!(text.contains("\"capabilities\""), "beklenen cevap: {text}");
+    }
 }
