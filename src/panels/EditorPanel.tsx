@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { AlertTriangle, FileWarning, Save } from "lucide-react";
 import { Modal } from "../components/Modal";
+import { useSettings } from "../context/SettingsContext";
 import { useT } from "../i18n/useT";
 import { decideExternalChange } from "../lib/editor/externalChange";
 import { registerEditor, registerModelDisposer, requestPanelClose } from "../lib/editor/editorRegistry";
@@ -22,6 +23,9 @@ function friendlyReadError(raw: string, t: ReturnType<typeof useT>): string {
 
 export default function EditorPanel({ api: panelApi, params }: IDockviewPanelProps<Params>) {
   const t = useT();
+  const { settings } = useSettings();
+  const disabledExtRef = useRef<string[]>([]);
+  disabledExtRef.current = settings.disabled_extensions ?? [];
   const { root, rel } = params;
   const name = rel.split("/").pop() ?? rel;
   const key = `${root}::${rel}`;
@@ -132,6 +136,13 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
         ]);
         if (cancelled) return;
         setup.setupMonaco();
+        try {
+          // Eklenti dilleri/temaları editör oluşmadan kaydedilsin (hata editörü engellemez)
+          const reg = await import("../lib/extensions/register");
+          await reg.syncExtensions(disabledExtRef.current);
+        } catch (e) {
+          console.warn("Eklentiler yüklenemedi:", e);
+        }
         if (cancelled || !hostRef.current) return;
         const { monaco } = setup;
         monacoRef.current = monaco;

@@ -3,7 +3,7 @@ import { api } from "../lib/tauri";
 import { deriveConfig, getProjectRoots, normalizeSettings } from "../lib/settings";
 import { applyTheme, DEFAULT_THEME_ID } from "../lib/themes";
 import { currentLang } from "../i18n/useT";
-import type { AppSettings, HomelabConfig, InstalledPlugin, ThemeManifest } from "../types";
+import type { AppSettings, ExtensionInfo, HomelabConfig, InstalledPlugin, ThemeManifest } from "../types";
 
 const DEFAULT_CONFIG: HomelabConfig = {
   ydevhub_url: "",
@@ -21,6 +21,9 @@ export type SettingsContextValue = {
   refreshPlugins: () => Promise<void>;
   themes: ThemeManifest[];
   refreshThemes: () => Promise<void>;
+  /** Deklaratif eklentiler (`<config>/extensions/*`). */
+  extensions: ExtensionInfo[];
+  refreshExtensions: () => Promise<void>;
   saveSettings: (next: AppSettings) => Promise<void>;
   /** İç kullanım: Sync sonrası ayarları yerel state'e yansıtır. */
   setSettingsDirect: (next: AppSettings) => void;
@@ -45,6 +48,7 @@ export function SettingsProvider({
   const [configLoaded, setConfigLoaded] = useState(false);
   const [plugins, setPlugins] = useState<InstalledPlugin[]>([]);
   const [themes, setThemes] = useState<ThemeManifest[]>([]);
+  const [extensions, setExtensions] = useState<ExtensionInfo[]>([]);
   const onSavedRef = useRef(onSettingsSaved);
   onSavedRef.current = onSettingsSaved;
 
@@ -66,6 +70,14 @@ export function SettingsProvider({
     }
   }, []);
 
+  const refreshExtensions = useCallback(async () => {
+    try {
+      setExtensions(await api.listExtensions());
+    } catch {
+      /* sessiz */
+    }
+  }, []);
+
   useEffect(() => {
     Promise.all([api.loadAppSettings(), api.loadConfig(), api.defaultProjectsRoot()])
       .then(([saved, cfg, root]) => setSettings(normalizeSettings(saved, cfg, root)))
@@ -73,7 +85,8 @@ export function SettingsProvider({
       .finally(() => setConfigLoaded(true));
     void refreshPlugins();
     void refreshThemes();
-  }, [refreshPlugins, refreshThemes]);
+    void refreshExtensions();
+  }, [refreshPlugins, refreshThemes, refreshExtensions]);
 
   // Seçili temayı CSS değişkenlerine ve xterm terminallerine uygula
   useEffect(() => {
@@ -107,10 +120,12 @@ export function SettingsProvider({
       refreshPlugins,
       themes,
       refreshThemes,
+      extensions,
+      refreshExtensions,
       saveSettings,
       setSettingsDirect: setSettings,
     }),
-    [config, settings, projectRoots, configLoaded, plugins, refreshPlugins, themes, refreshThemes, saveSettings],
+    [config, settings, projectRoots, configLoaded, plugins, refreshPlugins, themes, refreshThemes, extensions, refreshExtensions, saveSettings],
   );
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
