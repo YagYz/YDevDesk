@@ -11,8 +11,10 @@
     "test:local": "npm run build && cargo test --manifest-path src-tauri/Cargo.toml"
   },
   "dependencies": {
+    "@shikijs/monaco": "^4.6.0",
     "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-notification": "^2.8.0",
     "@tauri-apps/plugin-opener": "^2",
     "@xterm/addon-fit": "^0.11.0",
@@ -21,8 +23,10 @@
     "dockview-react": "^8.8.3",
     "framer-motion": "^14.10.1",
     "lucide-react": "^1.70.0",
+    "monaco-editor": "^0.58.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "shiki": "^4.6.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",

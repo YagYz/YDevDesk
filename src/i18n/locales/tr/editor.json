@@ -1,3 +1,24 @@
 {
-  "editor.saved": "{name} kaydedildi"
+  "editor.saved": "{name} kaydedildi",
+  "editor.cancel": "İptal",
+  "editor.explorer.noFolder": "Klasör açık değil",
+  "editor.explorer.noFolderHint": "Dosyalara göz atmak ve düzenlemek için bir klasör aç.",
+  "editor.explorer.openFolder": "Klasör Aç",
+  "editor.explorer.recent": "Son açılanlar",
+  "editor.explorer.newFile": "Yeni Dosya",
+  "editor.explorer.newFolder": "Yeni Klasör",
+  "editor.explorer.rename": "Yeniden Adlandır",
+  "editor.explorer.delete": "Sil (çöp kutusuna)",
+  "editor.explorer.deletePermanent": "Kalıcı Sil",
+  "editor.explorer.showHidden": "Gizli dosyaları göster",
+  "editor.explorer.hideHidden": "Gizli dosyaları gizle",
+  "editor.explorer.refresh": "Yenile",
+  "editor.explorer.empty": "Klasör boş",
+  "editor.explorer.nameEmpty": "Ad boş olamaz",
+  "editor.explorer.nameInvalid": "Geçersiz ad (/ \\ ve . .. kullanılamaz)",
+  "editor.explorer.permanentTitle": "Kalıcı silme",
+  "editor.explorer.permanentBodyFile": "\"{name}\" dosyası kalıcı olarak silinecek.",
+  "editor.explorer.permanentBodyDir": "\"{name}\" klasörü ve içindekilerin tümü kalıcı olarak silinecek.",
+  "editor.explorer.permanentWarn": "Bu işlem geri alınamaz; çöp kutusuna taşınmaz.",
+  "editor.explorer.deletePermanentConfirm": "Kalıcı Sil"
 }

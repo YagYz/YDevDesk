@@ -28,6 +28,7 @@ import {
   type RecoverySnapshot,
 } from "./lib/recovery";
 import type { Knowledge } from "./types";
+import { useEditorBridge } from "./lib/editor/useEditorBridge";
 
 function HeaderActions({ containerApi, group, panels }: IDockviewHeaderActionsProps) {
   const [maximized, setMaximized] = useState(false);
@@ -432,10 +433,12 @@ export default function Workspace() {
         return ok;
       },
       openAgentSetup: () => setShowAgentSetup(true),
+      openFile: () => {},
     }),
     [openTerminal, openMarkdown, openPlugin, runInTerminal, toggleModule, openIds, resetLayout, workspaces, saveCurrentWorkspace, loadSavedWorkspace, deleteSavedWorkspace, syncOpen],
   );
 
+  useEditorBridge(() => apiRef.current, actions);
 
   return (
     <WorkspaceContext.Provider value={actions}>
