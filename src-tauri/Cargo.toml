@@ -26,6 +26,7 @@ portable-pty = "0.9.0"
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "blocking"] }
 dirs = "7.0.0"
 tauri-plugin-notification = "2.8.0"
+tauri-plugin-dialog = "2"
 rusqlite = { version = "0.43.0", features = ["bundled", "functions"] }
 hostname = "0.4.2"
 toml = "1"
