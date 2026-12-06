@@ -8,6 +8,8 @@ import { DOCK_COMPONENTS, MARKDOWN_COMPONENT, PLUGIN_COMPONENT, TERMINAL_COMPONE
 import { addModuleDefault, buildDefaultLayout, clearSavedLayout, hasTerminal, LAYOUT_KEY, MAIN_TERMINAL_ID, markdownPanelId, newTerminalId, saveLayout } from "./lib/layout";
 import { deleteWorkspacePreset, loadWorkspaces, saveWorkspacePreset, type SavedWorkspace } from "./lib/workspaces";
 import { TitleBar } from "./components/TitleBar";
+import { MenuProvider } from "./menu/MenuProvider";
+import { MenuEffects } from "./menu/MenuEffects";
 import { StatusBar } from "./components/StatusBar";
 import { OmniBar } from "./components/OmniBar";
 import { SettingsModal, type SettingsTab } from "./components/SettingsModal";
@@ -439,6 +441,8 @@ export default function Workspace() {
 
   return (
     <WorkspaceContext.Provider value={actions}>
+      <MenuProvider>
+      <MenuEffects />
       <div className="h-full w-full flex flex-col bg-[var(--bg)]">
         <TitleBar onSettings={() => setSettingsTab("connections")} />
         {crashBanner && (
@@ -503,6 +507,7 @@ export default function Workspace() {
         onOpenKnowledgeSettings={() => setSettingsTab("knowledge")}
       />
       <UpdatePopup onOpenDetails={() => setSettingsTab("update")} />
+      </MenuProvider>
     </WorkspaceContext.Provider>
   );
 }
