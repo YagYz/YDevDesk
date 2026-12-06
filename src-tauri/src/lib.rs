@@ -90,6 +90,7 @@ pub fn run() {
             homelab::complete_homelab_task,
             git::list_git_projects,
             git::get_git_status,
+            git::git_show_head,
             fs_editor::list_dir,
             fs_editor::read_file,
             fs_editor::write_file,
