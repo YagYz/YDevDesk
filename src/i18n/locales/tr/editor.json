@@ -20,5 +20,22 @@
   "editor.explorer.permanentBodyFile": "\"{name}\" dosyası kalıcı olarak silinecek.",
   "editor.explorer.permanentBodyDir": "\"{name}\" klasörü ve içindekilerin tümü kalıcı olarak silinecek.",
   "editor.explorer.permanentWarn": "Bu işlem geri alınamaz; çöp kutusuna taşınmaz.",
-  "editor.explorer.deletePermanentConfirm": "Kalıcı Sil"
+  "editor.explorer.deletePermanentConfirm": "Kalıcı Sil",
+  "editor.save": "Kaydet",
+  "editor.loading": "Yükleniyor…",
+  "editor.closeDirty.title": "Kaydedilmemiş değişiklikler",
+  "editor.closeDirty.body": "\"{name}\" dosyasında kaydedilmemiş değişiklikler var. Kapatmadan önce kaydedilsin mi?",
+  "editor.closeDirty.discard": "Kaydetme",
+  "editor.error.tooLarge": "Dosya çok büyük (5 MB üstü); editörde açılamaz.",
+  "editor.error.binary": "İkili dosya; editörde açılamaz.",
+  "editor.error.notUtf8": "Dosya UTF-8 değil; editörde açılamaz.",
+  "editor.banner.conflict": "Dosya diskte değişti ve sende kaydedilmemiş değişiklikler var.",
+  "editor.banner.reload": "Diskten yeniden yükle",
+  "editor.banner.keepMine": "Benimkini koru",
+  "editor.banner.deleted": "Dosya diskten silindi veya taşındı. İçerik editörde duruyor.",
+  "editor.banner.recreate": "Dosyayı yeniden oluştur",
+  "editor.conflict.title": "Dosya diskte değişti",
+  "editor.conflict.body": "\"{name}\" siz düzenlerken başka bir yerde değiştirildi. Kaydederseniz diskteki sürümün üzerine yazılır.",
+  "editor.conflict.reload": "Diskten yeniden yükle",
+  "editor.conflict.overwrite": "Üzerine yaz"
 }

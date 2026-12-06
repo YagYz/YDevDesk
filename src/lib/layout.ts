@@ -1,5 +1,6 @@
 import type { DockviewApi } from "dockview-react";
-import { MODULE_MAP, TERMINAL_COMPONENT } from "../panels/registry";
+import { EDITOR_COMPONENT, MODULE_MAP, TERMINAL_COMPONENT } from "../panels/registry";
+import { api as tauriApi } from "./tauri";
 import { hasConnection } from "./settings";
 import type { AppSettings } from "../types";
 
@@ -17,6 +18,29 @@ export function markdownPanelId(path: string): string {
     h = Math.imul(h, 16777619);
   }
   return `md-${(h >>> 0).toString(36)}`;
+}
+
+export function editorPanelId(root: string, rel: string): string {
+  return `editor:${root}:${rel}`;
+}
+
+/** Kayıtlı düzeni geri yüklerken diskte artık olmayan dosyaların editör panellerini sessizce kapatır. */
+export async function pruneMissingEditors(api: DockviewApi): Promise<void> {
+  const editors = api.panels.filter((p) => p.api.component === EDITOR_COMPONENT);
+  await Promise.all(
+    editors.map(async (p) => {
+      const params = p.params as { root?: string; rel?: string } | undefined;
+      if (!params?.root || !params.rel) {
+        p.api.close();
+        return;
+      }
+      try {
+        if ((await tauriApi.statFile(params.root, params.rel)) === null) p.api.close();
+      } catch {
+        p.api.close();
+      }
+    }),
+  );
 }
 
 export function saveLayout(api: DockviewApi) {

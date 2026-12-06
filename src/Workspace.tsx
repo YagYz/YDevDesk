@@ -4,8 +4,10 @@ import { Maximize2, Minimize2, Plus } from "lucide-react";
 import { WorkspaceContext, type WorkspaceActions } from "./context/WorkspaceContext";
 import { useData } from "./context/DataContext";
 import { terminalManager } from "./lib/terminalManager";
-import { DOCK_COMPONENTS, MARKDOWN_COMPONENT, PLUGIN_COMPONENT, TERMINAL_COMPONENT } from "./panels/registry";
-import { addModuleDefault, buildDefaultLayout, clearSavedLayout, hasTerminal, LAYOUT_KEY, MAIN_TERMINAL_ID, markdownPanelId, newTerminalId, saveLayout } from "./lib/layout";
+import { DOCK_COMPONENTS, EDITOR_COMPONENT, MARKDOWN_COMPONENT, PLUGIN_COMPONENT, TERMINAL_COMPONENT } from "./panels/registry";
+import { addModuleDefault, buildDefaultLayout, clearSavedLayout, editorPanelId, hasTerminal, LAYOUT_KEY, MAIN_TERMINAL_ID, markdownPanelId, newTerminalId, pruneMissingEditors, saveLayout } from "./lib/layout";
+import { panelRemoved } from "./lib/editor/editorRegistry";
+import EditorTab from "./panels/EditorTab";
 import { deleteWorkspacePreset, loadWorkspaces, saveWorkspacePreset, type SavedWorkspace } from "./lib/workspaces";
 import { TitleBar } from "./components/TitleBar";
 import { StatusBar } from "./components/StatusBar";
@@ -161,6 +163,27 @@ export default function Workspace() {
     api.getPanel(id)?.api.setActive();
   }, [resolveCenterPosition]);
 
+  const openFile = useCallback<WorkspaceActions["openFile"]>((opts) => {
+    const api = apiRef.current;
+    if (!api) return;
+    const id = editorPanelId(opts.root, opts.rel);
+    const existing = api.getPanel(id);
+    if (existing) {
+      existing.api.setActive();
+      return;
+    }
+    api.addPanel({
+      id,
+      component: EDITOR_COMPONENT,
+      tabComponent: "editor",
+      title: opts.rel.split("/").pop() || opts.rel,
+      params: { root: opts.root, rel: opts.rel },
+      renderer: "always",
+      position: resolveCenterPosition(api),
+    });
+    api.getPanel(id)?.api.setActive();
+  }, [resolveCenterPosition]);
+
   const openPlugin = useCallback<WorkspaceActions["openPlugin"]>((plugin) => {
     const api = apiRef.current;
     if (!api) return;
@@ -267,6 +290,7 @@ export default function Workspace() {
           api.clear();
         }
       }
+      if (restored) void pruneMissingEditors(api);
       if (!restored) buildDefaultLayout(api, settings);
       else if (!hasTerminal(api)) {
         api.addPanel({ id: MAIN_TERMINAL_ID, component: TERMINAL_COMPONENT, title: "Terminal", params: { kind: "shell" }, renderer: "always" });
@@ -279,6 +303,7 @@ export default function Workspace() {
       }
 
       api.onDidRemovePanel((p) => {
+        if (p.api.component === EDITOR_COMPONENT) panelRemoved(p.id);
         if (restoringRef.current) return;
         panelHistory.recordClosedPanel(api, p);
         if (p.api.component === TERMINAL_COMPONENT) {
@@ -433,9 +458,9 @@ export default function Workspace() {
         return ok;
       },
       openAgentSetup: () => setShowAgentSetup(true),
-      openFile: () => {},
+      openFile,
     }),
-    [openTerminal, openMarkdown, openPlugin, runInTerminal, toggleModule, openIds, resetLayout, workspaces, saveCurrentWorkspace, loadSavedWorkspace, deleteSavedWorkspace, syncOpen],
+    [openTerminal, openMarkdown, openFile, openPlugin, runInTerminal, toggleModule, openIds, resetLayout, workspaces, saveCurrentWorkspace, loadSavedWorkspace, deleteSavedWorkspace, syncOpen],
   );
 
   useEditorBridge(() => apiRef.current, actions);
@@ -488,6 +513,7 @@ export default function Workspace() {
           <DockviewReact
             className="dockview-theme-ydesk"
             components={DOCK_COMPONENTS}
+            tabComponents={{ editor: EditorTab }}
             rightHeaderActionsComponent={HeaderActions}
             watermarkComponent={Watermark}
             onReady={onReady}

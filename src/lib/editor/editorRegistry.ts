@@ -39,3 +39,20 @@ export function panelRemoved(panelId: string) {
   modelDisposers.delete(panelId);
   d?.();
 }
+
+/**
+ * "Sekmeyi kapat" isteği: onay penceresini sekme başlığı (EditorTab) gösterir, çünkü paneller
+ * gizliyken içeriklerindeki pencereler görünmez. Başlık yoksa istek sessizce düşer.
+ */
+const closeSubs = new Set<(panelId: string) => void>();
+
+export function requestPanelClose(panelId: string) {
+  closeSubs.forEach((f) => f(panelId));
+}
+
+export function subscribeCloseRequests(fn: (panelId: string) => void) {
+  closeSubs.add(fn);
+  return () => {
+    closeSubs.delete(fn);
+  };
+}

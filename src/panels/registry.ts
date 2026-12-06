@@ -1,7 +1,8 @@
-import type { FunctionComponent } from "react";
+import { createElement, lazy, Suspense, type FunctionComponent } from "react";
 import TerminalPanel from "./TerminalPanel";
 import MarkdownPanel from "./MarkdownPanel";
 import PluginPanel from "./PluginPanel";
+import type { IDockviewPanelProps } from "dockview-react";
 import type { ModuleManifest } from "../sdk/moduleSdk";
 
 export type ModuleDef = ModuleManifest;
@@ -23,10 +24,18 @@ export const MODULE_MAP = Object.fromEntries(MODULES.map((m) => [m.id, m])) as R
 export const TERMINAL_COMPONENT = "terminal";
 export const MARKDOWN_COMPONENT = "markdown";
 export const PLUGIN_COMPONENT = "plugin";
+export const EDITOR_COMPONENT = "editor";
+
+// Monaco büyük olduğundan editör paneli ilk açılışta tembel yüklenir.
+const LazyEditorPanel = lazy(() => import("./EditorPanel"));
+function EditorPanelHost(props: IDockviewPanelProps<any>) {
+  return createElement(Suspense, { fallback: null }, createElement(LazyEditorPanel, props));
+}
 
 export const DOCK_COMPONENTS: Record<string, FunctionComponent<any>> = {
   [TERMINAL_COMPONENT]: TerminalPanel,
   [MARKDOWN_COMPONENT]: MarkdownPanel,
   [PLUGIN_COMPONENT]: PluginPanel,
+  [EDITOR_COMPONENT]: EditorPanelHost,
   ...Object.fromEntries(MODULES.map((m) => [m.id, m.component])),
 };
