@@ -283,6 +283,26 @@ export type AppSettings = {
   terminal_presets: TerminalPreset[];
   theme_id?: string;
   theme_overrides?: ThemeOverrides;
+  /** Explorer'da son açılan klasörler (en yeni başta). */
+  recent_folders?: string[];
+  /** Devre dışı bırakılan eklenti kimlikleri. */
+  disabled_extensions?: string[];
+};
+
+/** Editör: `list_dir` girdisi. */
+export type FsEntry = { name: string; is_dir: boolean; size: number };
+export type FileContent = { content: string; mtime_ms: number };
+
+/** Deklaratif eklenti (Rust `list_extensions`); `contributes` ham JSON'dur. */
+export type ExtensionInfo = {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  author: string;
+  min_app_version?: string | null;
+  contributes: unknown;
+  error?: string | null;
 };
 
 export type UpdateCheckResult = {

@@ -28,6 +28,8 @@ export type WorkspaceActions = {
   /** En son kapanan paneli geri açar; geri açılacak bir şey yoksa false. */
   restoreClosedPanel: () => boolean;
   openAgentSetup: () => void;
+  /** Dosyayı (açılan klasöre göreli) editör panelinde açar/odaklar. */
+  openFile: (opts: { root: string; rel: string }) => void;
 };
 
 export const WorkspaceContext = createContext<WorkspaceActions | null>(null);

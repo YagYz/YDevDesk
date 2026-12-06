@@ -1,1 +1,16 @@
-{}
+{
+  "extensions.title": "Extensions",
+  "extensions.empty": "No extensions",
+  "extensions.emptyHint": "Open the folder and add an extension, or create a sample one.",
+  "extensions.createSample": "Create sample extension",
+  "extensions.openFolder": "Open extensions folder",
+  "extensions.refresh": "Refresh",
+  "extensions.enabled": "Enabled",
+  "extensions.remove": "Remove",
+  "extensions.removeTitle": "Remove extension",
+  "extensions.removeBody": "\"{name}\" will be deleted from disk.",
+  "extensions.errorBadge": "Error",
+  "extensions.needsRestart": "Restart the app for a disabled or removed extension to take full effect.",
+  "extensions.editorTheme": "Editor theme",
+  "extensions.themeDefault": "Default (follows app theme)"
+}

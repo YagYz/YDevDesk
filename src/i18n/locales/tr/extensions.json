@@ -1,1 +1,16 @@
-{}
+{
+  "extensions.title": "Eklentiler",
+  "extensions.empty": "Eklenti yok",
+  "extensions.emptyHint": "Klasörü açıp bir eklenti ekle ya da örnek eklenti oluştur.",
+  "extensions.createSample": "Örnek eklenti oluştur",
+  "extensions.openFolder": "Eklenti klasörünü aç",
+  "extensions.refresh": "Yenile",
+  "extensions.enabled": "Etkin",
+  "extensions.remove": "Kaldır",
+  "extensions.removeTitle": "Eklentiyi kaldır",
+  "extensions.removeBody": "\"{name}\" eklentisi diskten silinecek.",
+  "extensions.errorBadge": "Hatalı",
+  "extensions.needsRestart": "Devre dışı bırakılan veya kaldırılan eklentinin etkisi için uygulamayı yeniden başlat.",
+  "extensions.editorTheme": "Editör teması",
+  "extensions.themeDefault": "Varsayılan (uygulama temasına göre)"
+}
