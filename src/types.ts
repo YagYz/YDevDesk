@@ -285,6 +285,8 @@ export type AppSettings = {
   theme_overrides?: ThemeOverrides;
   /** Explorer'da son açılan klasörler (en yeni başta). */
   recent_folders?: string[];
+  /** Kullanıcının çalıştırmasına izin verdiği dil sunucuları (`trustKey` değerleri). */
+  trusted_servers?: string[];
   /** Devre dışı bırakılan eklenti kimlikleri. */
   disabled_extensions?: string[];
 };

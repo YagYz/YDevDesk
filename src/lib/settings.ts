@@ -91,6 +91,7 @@ export function normalizeSettings(saved: any, cfg: HomelabConfig, projectsRoot: 
       theme_overrides: saved.theme_overrides && typeof saved.theme_overrides === "object" ? saved.theme_overrides : {},
       language: saved.language === "tr" || saved.language === "en" ? saved.language : undefined,
       recent_folders: Array.isArray(saved.recent_folders) ? saved.recent_folders.filter((x: unknown) => typeof x === "string") : [],
+      trusted_servers: Array.isArray(saved.trusted_servers) ? saved.trusted_servers.filter((x: unknown) => typeof x === "string") : [],
       disabled_extensions: Array.isArray(saved.disabled_extensions) ? saved.disabled_extensions.filter((x: unknown) => typeof x === "string") : [],
     };
   }
