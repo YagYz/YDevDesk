@@ -5504,11 +5504,13 @@ version = "1.5.1"
 dependencies = [
  "dirs",
  "hostname",
+ "libc",
  "portable-pty",
  "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

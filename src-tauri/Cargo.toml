@@ -31,6 +31,10 @@ rusqlite = { version = "0.43.0", features = ["bundled", "functions"] }
 hostname = "0.4.2"
 toml = "1"
 trash = "5"
+sha2 = "0.10"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

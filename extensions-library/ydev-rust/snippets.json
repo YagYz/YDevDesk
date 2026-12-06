@@ -1,0 +1,6 @@
+{
+  "fn": { "prefix": "fn", "body": ["fn ${1:name}(${2}) ${3:-> ${4:()} }{", "\t$0", "}"], "description": "İşlev" },
+  "impl": { "prefix": "impl", "body": ["impl ${1:Type} {", "\t$0", "}"], "description": "impl bloğu" },
+  "test": { "prefix": "test", "body": ["#[test]", "fn ${1:name}() {", "\t$0", "}"], "description": "Birim testi" },
+  "derive": { "prefix": "derive", "body": ["#[derive(${1:Debug, Clone})]"], "description": "derive özniteliği" }
+}
