@@ -37,5 +37,8 @@
   "editor.conflict.title": "Dosya diskte değişti",
   "editor.conflict.body": "\"{name}\" siz düzenlerken başka bir yerde değiştirildi. Kaydederseniz diskteki sürümün üzerine yazılır.",
   "editor.conflict.reload": "Diskten yeniden yükle",
-  "editor.conflict.overwrite": "Üzerine yaz"
+  "editor.conflict.overwrite": "Üzerine yaz",
+  "editor.diff.open": "HEAD ile karşılaştır",
+  "editor.diff.close": "Karşılaştırmayı kapat",
+  "editor.diff.noHead": "Bu dosya HEAD'de yok (yeni ya da git deposu dışı); tamamı eklenmiş görünür."
 }

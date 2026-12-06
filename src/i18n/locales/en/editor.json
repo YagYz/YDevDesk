@@ -37,5 +37,8 @@
   "editor.conflict.title": "File changed on disk",
   "editor.conflict.body": "\"{name}\" was modified elsewhere while you were editing. Saving will overwrite the version on disk.",
   "editor.conflict.reload": "Reload from disk",
-  "editor.conflict.overwrite": "Overwrite"
+  "editor.conflict.overwrite": "Overwrite",
+  "editor.diff.open": "Compare with HEAD",
+  "editor.diff.close": "Close comparison",
+  "editor.diff.noHead": "This file is not in HEAD (new or outside a git repo); it shows as fully added."
 }

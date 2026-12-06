@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { AlertTriangle, FileWarning, Save } from "lucide-react";
+import { AlertTriangle, FileWarning, GitCompare, Save } from "lucide-react";
 import { Modal } from "../components/Modal";
 import { useSettings } from "../context/SettingsContext";
 import { useT } from "../i18n/useT";
@@ -49,6 +49,10 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
   const [banner, setBannerState] = useState<Banner>(null);
   const [saveConflict, setSaveConflict] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [diffOn, setDiffOn] = useState(false);
+  const [diffNote, setDiffNote] = useState("");
+  const diffHostRef = useRef<HTMLDivElement>(null);
+  const headTextRef = useRef("");
 
   const setDirty = useCallback((v: boolean) => {
     dirtyRef.current = v;
@@ -242,6 +246,40 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
     return () => window.removeEventListener(EDITOR_ACTION_EVENT, onAction);
   }, [panelApi]);
 
+  /** HEAD sürümüyle yan yana karşılaştırma (Monaco diff editörü; sağ taraf düzenlenebilir ve aynı modeli paylaşır). */
+  const toggleDiff = useCallback(async () => {
+    if (diffOn) {
+      setDiffOn(false);
+      return;
+    }
+    try {
+      const head = await api.gitShowHead(root, rel);
+      headTextRef.current = head ?? "";
+      setDiffNote(head === null ? t("editor.diff.noHead") : "");
+      setDiffOn(true);
+    } catch (e) {
+      setSaveError(String(e));
+    }
+  }, [diffOn, root, rel, t]);
+
+  useEffect(() => {
+    if (!diffOn || !diffHostRef.current || !modelRef.current || !monacoRef.current) return;
+    const monaco = monacoRef.current;
+    const original = monaco.editor.createModel(headTextRef.current, modelRef.current.getLanguageId());
+    const de = monaco.editor.createDiffEditor(diffHostRef.current, {
+      automaticLayout: true,
+      renderSideBySide: true,
+      originalEditable: false,
+      scrollBeyondLastLine: false,
+      fontSize: 13,
+    });
+    de.setModel({ original, modified: modelRef.current });
+    return () => {
+      de.dispose();
+      original.dispose();
+    };
+  }, [diffOn]);
+
   // Panel odaklanınca editöre odak ver
   useEffect(() => {
     const d = panelApi.onDidActiveChange((e) => {
@@ -290,6 +328,13 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
           {rel}
         </span>
         <button
+          className={`p-1 rounded-md hover:bg-[var(--surface)] ${diffOn ? "text-[var(--accent)]" : "text-[var(--txt-muted)] hover:text-[var(--accent)]"}`}
+          title={diffOn ? t("editor.diff.close") : t("editor.diff.open")}
+          onClick={() => void toggleDiff()}
+        >
+          <GitCompare className="w-3.5 h-3.5" />
+        </button>
+        <button
           className="p-1 rounded-md text-[var(--txt-muted)] hover:text-[var(--accent)] hover:bg-[var(--surface)] disabled:opacity-40"
           title={t("editor.save")}
           disabled={!dirty}
@@ -330,8 +375,12 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
         <div className="px-3 py-1.5 text-xs text-[var(--err)] border-b border-[var(--border)] break-words">{saveError}</div>
       )}
 
+      {diffOn && diffNote && (
+        <div className="px-3 py-1 text-[11px] text-[var(--txt-muted)] border-b border-[var(--border)]">{diffNote}</div>
+      )}
       <div className="relative flex-1 min-h-0">
-        <div ref={hostRef} className="absolute inset-0" />
+        <div ref={hostRef} className={`absolute inset-0 ${diffOn ? "invisible" : ""}`} />
+        {diffOn && <div ref={diffHostRef} className="absolute inset-0" />}
         {phase === "loading" && (
           <div className="absolute inset-0 flex items-center justify-center text-xs text-[var(--txt-dim)]">{t("editor.loading")}</div>
         )}
