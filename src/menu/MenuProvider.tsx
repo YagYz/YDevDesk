@@ -8,6 +8,8 @@ import { MODULES } from "../panels/registry";
 import { useSettings } from "../context/SettingsContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { CommandRegistry } from "./commands";
+import { EDITOR_ACTION_EVENT } from "./events";
+import { editorCommands } from "../lib/editor/commands";
 import { buildMenuGroups } from "./builtin";
 import type { MenuGroup, NativeRole } from "./model";
 
@@ -30,9 +32,6 @@ const NATIVE_COMMANDS: Record<NativeRole, string> = {
   selectAll: "selectAll",
 };
 
-/** Editör panelleri bu pencere olayını dinler (bul/değiştir gibi editöre özgü eylemler). */
-export const EDITOR_ACTION_EVENT = "ydesk:editor-action";
-
 /**
  * Menü modelini ve komut kayıt defterini üretir. Komutlar çekirdek eylemlere (Workspace, ayarlar)
  * bağlanır; `file.*` komutları editör tarafından `registry.register` ile eklenir.
@@ -43,7 +42,7 @@ export function MenuProvider({ children }: { children: ReactNode }) {
   const registry = useMemo(() => new CommandRegistry(), []);
 
   const recentFolders = useMemo(
-    () => ((settings as { recent_folders?: string[] }).recent_folders ?? []).slice(0, 10),
+    () => (settings.recent_folders ?? []).slice(0, 10),
     [settings],
   );
 
@@ -92,9 +91,15 @@ export function MenuProvider({ children }: { children: ReactNode }) {
     for (const [role, cmd] of Object.entries(NATIVE_COMMANDS)) {
       registry.register(`edit.${role}`, () => void document.execCommand(cmd));
     }
+    registry.register("file.openFolder", () => editorCommands.openFolder());
+    registry.register("file.newFile", () => editorCommands.newFile());
+    registry.register("file.save", () => editorCommands.save());
+    registry.register("file.saveAll", () => editorCommands.saveAll());
+    registry.register("file.closeTab", () => editorCommands.closeTab());
+    for (const folder of recentFolders) registry.register(`file.openRecent:${folder}`, () => editorCommands.openRecent(folder));
     registry.register("edit.find", () => void window.dispatchEvent(new CustomEvent(EDITOR_ACTION_EVENT, { detail: "find" })));
     registry.register("edit.replace", () => void window.dispatchEvent(new CustomEvent(EDITOR_ACTION_EVENT, { detail: "replace" })));
-  }, [registry, ws.workspaces, settings.terminal_presets]);
+  }, [registry, ws.workspaces, settings.terminal_presets, recentFolders]);
 
   const value = useMemo(() => ({ groups, registry }), [groups, registry]);
   return <MenuContext.Provider value={value}>{children}</MenuContext.Provider>;

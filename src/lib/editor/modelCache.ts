@@ -36,6 +36,16 @@ export function setMeta(key: string, v: { mtime: number; savedVersion: number })
   meta.set(key, v);
 }
 
+/** Dosya yeniden adlandırılınca modeli (kirli içerik dahil) yeni anahtara taşır. */
+export function rekeyModel(oldKey: string, newKey: string): void {
+  const m = models.get(oldKey);
+  if (m && !m.isDisposed()) models.set(newKey, m);
+  models.delete(oldKey);
+  const mm = meta.get(oldKey);
+  if (mm) meta.set(newKey, mm);
+  meta.delete(oldKey);
+}
+
 export function disposeModel(key: string): void {
   models.get(key)?.dispose();
   models.delete(key);

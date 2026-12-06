@@ -6,6 +6,8 @@ import { useSettings } from "../context/SettingsContext";
 import { useT } from "../i18n/useT";
 import { decideExternalChange } from "../lib/editor/externalChange";
 import { registerEditor, registerModelDisposer, requestPanelClose } from "../lib/editor/editorRegistry";
+import { subscribeFileEvents } from "../lib/editor/fileEvents";
+import { EDITOR_ACTION_EVENT } from "../menu/events";
 import { api } from "../lib/tauri";
 import { useVisibilityPoll } from "../lib/useVisibilityPoll";
 import type { monaco as MonacoNs } from "../lib/editor/monacoSetup";
@@ -209,6 +211,36 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
       }),
     [panelApi],
   );
+
+  // Explorer'daki yeniden adlandırma/silme: sekme yeni yolu izler (kirli içerik korunur) ya da "silindi" şeridi gösterir
+  useEffect(
+    () =>
+      subscribeFileEvents((ev) => {
+        if (ev.root !== root) return;
+        if (ev.type === "renamed") {
+          if (rel !== ev.from && !rel.startsWith(`${ev.from}/`)) return;
+          const newRel = ev.to + rel.slice(ev.from.length);
+          void import("../lib/editor/modelCache").then((cache) => {
+            cache.rekeyModel(`${root}::${rel}`, `${root}::${newRel}`);
+            panelApi.updateParameters({ root, rel: newRel });
+          });
+        } else if (rel === ev.rel || rel.startsWith(`${ev.rel}/`)) {
+          setBanner("deleted");
+        }
+      }),
+    [root, rel, panelApi, setBanner],
+  );
+
+  // Menüden Bul / Değiştir (yalnızca etkin editör paneli yanıtlar)
+  useEffect(() => {
+    const onAction = (e: Event) => {
+      if (!panelApi.isActive) return;
+      const kind = (e as CustomEvent<string>).detail;
+      editorRef.current?.getAction(kind === "replace" ? "editor.action.startFindReplace" : "actions.find")?.run();
+    };
+    window.addEventListener(EDITOR_ACTION_EVENT, onAction);
+    return () => window.removeEventListener(EDITOR_ACTION_EVENT, onAction);
+  }, [panelApi]);
 
   // Panel odaklanınca editöre odak ver
   useEffect(() => {
