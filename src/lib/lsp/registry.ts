@@ -22,6 +22,8 @@ export type LspHost = {
   saveSettings: (s: AppSettings) => Promise<void>;
   /** Mutlak yolu açılan klasöre göre dosya olarak açar; klasör dışındaysa false. */
   openFileAt: (absPath: string, line?: number, column?: number) => boolean;
+  /** Test için: taşıyıcıyı dışarıdan üretir (varsayılan: Tauri). */
+  createTransport?: (id: string) => LspTransport;
 };
 
 type Doc = {
@@ -62,7 +64,9 @@ const providerLangs = new Set<string>();
 /** Açık editör modelleri: eklenti sonradan kurulunca/etkinleşince yeniden eşlemek için. */
 const tracked = new Map<Model, { monaco: M; root: string; rel: string }>();
 let counter = 0;
-let candidatesCache: (ServerCandidate & { extName: string; author: string })[] | null = null;
+type Candidate = ServerCandidate & { extName: string; author: string };
+/** Son okunan aday listesi (yalnızca `onModelOpened` içinde aynı çağrının ikinci kez okumasını önlemek için); her çağrıda yeniden okunur. */
+let lastCandidates: Candidate[] = [];
 
 const log = (inst: Instance, level: "info" | "warn" | "error", text: string) => appendLog({ key: inst.key, level, text });
 
@@ -81,11 +85,10 @@ function publishStatus(inst: Instance, state: ServerState, message?: string, mis
   });
 }
 
-async function getCandidates(force = false) {
-  if (candidatesCache && !force) return candidatesCache;
+async function getCandidates(): Promise<Candidate[]> {
   const disabled = host?.getSettings().disabled_extensions ?? [];
   const list: ExtensionInfo[] = await api.listExtensions();
-  const out: (ServerCandidate & { extName: string; author: string })[] = [];
+  const out: Candidate[] = [];
   for (const ext of list) {
     if (ext.error) continue;
     const raw = (ext.contributes as { languageServer?: unknown } | null)?.languageServer;
@@ -93,7 +96,7 @@ async function getCandidates(force = false) {
     for (const e of errors) appendLog({ key: ext.id, level: "warn", text: `${ext.name}: ${e}` });
     for (const def of servers) out.push({ extId: ext.id, extName: ext.name, author: ext.author, enabled: !disabled.includes(ext.id), def });
   }
-  candidatesCache = out;
+  lastCandidates = out;
   return out;
 }
 
@@ -188,7 +191,8 @@ async function startInstance(inst: Instance) {
       return;
     }
     publishStatus(inst, "starting");
-    const transport = new LspTransport(`lsp${++counter}`);
+    const tid = `lsp${++counter}`;
+    const transport = host?.createTransport?.(tid) ?? new LspTransport(tid);
     const client = new LspClient(transport, inst.def, inst.root);
     inst.stderr = [];
     transport.onLog((line) => {
@@ -293,7 +297,7 @@ export async function onModelOpened(args: { monaco: M; model: Model; root: strin
   try {
     const pick = pickServerForFile(await getCandidates(), model.getLanguageId());
     if (!pick) return;
-    const meta = (candidatesCache ?? []).find((c) => c.extId === pick.extId && c.def.id === pick.def.id)!;
+    const meta = lastCandidates.find((c) => c.extId === pick.extId && c.def.id === pick.def.id)!;
     const rootRel = await findRootRel(rel, pick.def.rootMarkers, (p) => exists(root, p));
     const absRoot = rootRel ? `${root}/${rootRel}` : root;
     const key = serverKey(pick.extId, pick.def.id, absRoot);
@@ -361,7 +365,7 @@ async function rescan(): Promise<void> {
 
 /** Etkin/devre dışı eklenti listesi değişince çağrılır: artık uygun olmayan sunucuları durdurur, yeni uygun olanları bağlar. */
 export async function reconcile(): Promise<void> {
-  const cands = await getCandidates(true);
+  const cands = await getCandidates();
   for (const inst of instances.values()) {
     const c = cands.find((x) => x.extId === inst.extId && x.def.id === inst.def.id);
     if (!c || !c.enabled || c.def.command !== inst.def.command || c.def.args.join(" ") !== inst.def.args.join(" ")) {
@@ -386,7 +390,6 @@ async function restart(key: string) {
 }
 
 async function retry(extId: string) {
-  candidatesCache = null;
   for (const inst of instances.values()) {
     if (inst.extId !== extId || inst.state === "running" || inst.starting) continue;
     inst.denied = false;
@@ -422,7 +425,6 @@ function denyTrust(id: string) {
 
 async function installLibrary(entry: LibraryEntry): Promise<void> {
   await api.installLibraryExtension(entry.id, entry.version);
-  candidatesCache = null;
   const { syncExtensions } = await import("../extensions/register.ts");
   await syncExtensions(host?.getSettings().disabled_extensions ?? []);
   await reconcile();

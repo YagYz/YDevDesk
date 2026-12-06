@@ -3,7 +3,7 @@
   "name": "C/C++ (clangd)",
   "version": "1.0.0",
   "description": "C ve C++ için clangd dil sunucusu: tamamlama, hover, tanıma git, tanılama ve snippet'ler.",
-  "author": "YDevDesk",
+  "author": "YagYz",
   "minAppVersion": "1.6.0",
   "contributes": {
     "snippets": [

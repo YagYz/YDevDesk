@@ -3,7 +3,7 @@
   "name": "Python Fast (ty)",
   "version": "1.0.0",
   "description": "Python için ty dil sunucusu (Rust ikilisi, Node.js gerekmez). Alternatif kurulum: pip install ty.",
-  "author": "YDevDesk",
+  "author": "YagYz",
   "minAppVersion": "1.6.0",
   "contributes": {
     "snippets": [{ "language": "python", "path": "snippets.json" }],

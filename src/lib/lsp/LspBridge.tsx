@@ -9,7 +9,7 @@ const norm = (p: string) => p.replace(/\\/g, "/");
 
 /** React bağlamlarını (ayarlar, çalışma alanı) LSP kayıt defterine bağlar; ayrıca eklenti değişimlerinde sunucuları uzlaştırır. */
 export function LspBridge() {
-  const { settings, saveSettings } = useSettings();
+  const { settings, saveSettings, extensions } = useSettings();
   const ws = useWorkspace();
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -37,11 +37,12 @@ export function LspBridge() {
     [],
   );
 
-  // Eklenti açma/kapama değişince çalışan sunucuları uzlaştır
+  // Eklenti açma/kapama ya da kurulum/yenileme (liste değişimi) olunca sunucuları uzlaştır ve açık dosyaları yeniden eşle
   const disabledKey = (settings.disabled_extensions ?? []).join("|");
+  const extKey = extensions.map((e) => `${e.id}@${e.version}`).join("|");
   useEffect(() => {
     void reconcile();
-  }, [disabledKey]);
+  }, [disabledKey, extKey]);
 
   return null;
 }

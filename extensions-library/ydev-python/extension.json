@@ -3,7 +3,7 @@
   "name": "Python (Pyright)",
   "version": "1.0.0",
   "description": "Python için Pyright dil sunucusu (Pylance motoru). Node.js gerektirir.",
-  "author": "YDevDesk",
+  "author": "YagYz",
   "minAppVersion": "1.6.0",
   "contributes": {
     "snippets": [{ "language": "python", "path": "snippets.json" }],

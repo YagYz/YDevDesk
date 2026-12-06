@@ -3,7 +3,7 @@
   "name": "Rust (rust-analyzer)",
   "version": "1.0.0",
   "description": "Rust için rust-analyzer dil sunucusu: tamamlama, hover, tanıma git, tanılama ve snippet'ler.",
-  "author": "YDevDesk",
+  "author": "YagYz",
   "minAppVersion": "1.6.0",
   "contributes": {
     "snippets": [{ "language": "rust", "path": "snippets.json" }],
