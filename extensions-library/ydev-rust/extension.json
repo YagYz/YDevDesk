@@ -1,0 +1,27 @@
+{
+  "id": "ydev-rust",
+  "name": "Rust (rust-analyzer)",
+  "version": "1.0.0",
+  "description": "Rust için rust-analyzer dil sunucusu: tamamlama, hover, tanıma git, tanılama ve snippet'ler.",
+  "author": "YDevDesk",
+  "minAppVersion": "1.6.0",
+  "contributes": {
+    "snippets": [{ "language": "rust", "path": "snippets.json" }],
+    "languageServer": [
+      {
+        "id": "rust-analyzer",
+        "languages": ["rust"],
+        "command": "rust-analyzer",
+        "args": [],
+        "rootMarkers": ["Cargo.toml", ".git"],
+        "requires": [],
+        "install": {
+          "description": "rust-analyzer (rustup bileşeni)",
+          "macos": "rustup component add rust-analyzer",
+          "linux": "rustup component add rust-analyzer",
+          "windows": "rustup component add rust-analyzer"
+        }
+      }
+    ]
+  }
+}
