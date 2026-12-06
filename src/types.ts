@@ -307,6 +307,9 @@ export type ExtensionInfo = {
   error?: string | null;
 };
 
+/** `lsp_probe` sonucu: dil sunucusu / önkoşul ikilisi makinede bulundu mu. */
+export type ProbeResult = { found: boolean; path?: string | null; version?: string | null };
+
 export type UpdateCheckResult = {
   current_version: string;
   latest_version: string;
