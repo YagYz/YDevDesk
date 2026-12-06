@@ -145,6 +145,91 @@ pub fn stat_file(root: String, rel: String) -> Result<Option<u64>, String> {
     }
 }
 
+/// Ad doğrulaması: boş değil, `/` `\` `\0` içermez, `.`/`..` değil.
+pub(crate) fn is_valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name != "."
+        && name != ".."
+        && !name.contains(['/', '\\', '\0'])
+}
+
+/// Girdinin (dosya/klasör) yolunu çözer; son bileşen sembolik bağ ise izlenmez
+/// (silme/yeniden adlandırma bağın kendisine uygulanır). `root` kendisi hata verir.
+fn resolve_entry(root: &str, rel: &str) -> Result<PathBuf, String> {
+    let rel_path = Path::new(rel);
+    let name = rel_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|n| is_valid_name(n))
+        .ok_or_else(|| "Geçersiz ad veya açılan klasörün kendisi.".to_string())?;
+    let parent_rel = rel_path.parent().and_then(|p| p.to_str()).unwrap_or("");
+    let parent = resolve_in_root(root, parent_rel)?;
+    Ok(parent.join(name))
+}
+
+fn exists_nofollow(p: &Path) -> bool {
+    std::fs::symlink_metadata(p).is_ok()
+}
+
+#[tauri::command]
+pub fn create_entry(root: String, rel: String, is_dir: bool) -> Result<(), String> {
+    let path = resolve_entry(&root, &rel)?;
+    if exists_nofollow(&path) {
+        return Err("Bu ad zaten var.".to_string());
+    }
+    match path.parent() {
+        Some(p) if p.is_dir() => {}
+        _ => return Err("Üst klasör bulunamadı.".to_string()),
+    }
+    if is_dir {
+        std::fs::create_dir(&path).map_err(|e| format!("Klasör oluşturulamadı: {}", e))
+    } else {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .map(|_| ())
+            .map_err(|e| format!("Dosya oluşturulamadı: {}", e))
+    }
+}
+
+#[tauri::command]
+pub fn rename_entry(root: String, from_rel: String, to_rel: String) -> Result<(), String> {
+    if from_rel.trim().is_empty() || to_rel.trim().is_empty() {
+        return Err("Yol boş olamaz.".to_string());
+    }
+    let from = resolve_entry(&root, &from_rel)?;
+    let to = resolve_entry(&root, &to_rel)?;
+    if !exists_nofollow(&from) {
+        return Err("Kaynak bulunamadı.".to_string());
+    }
+    if exists_nofollow(&to) {
+        return Err("Hedef zaten var.".to_string());
+    }
+    if to.starts_with(&from) {
+        return Err("Bir klasör kendi içine taşınamaz.".to_string());
+    }
+    match to.parent() {
+        Some(p) if p.is_dir() => {}
+        _ => return Err("Hedef üst klasör bulunamadı.".to_string()),
+    }
+    std::fs::rename(&from, &to).map_err(|e| format!("Yeniden adlandırılamadı: {}", e))
+}
+
+#[tauri::command]
+pub fn delete_entry(root: String, rel: String, permanent: bool) -> Result<(), String> {
+    let path = resolve_entry(&root, &rel)?;
+    let meta = std::fs::symlink_metadata(&path).map_err(|_| "Öğe bulunamadı.".to_string())?;
+    if !permanent {
+        return trash::delete(&path).map_err(|e| format!("Çöp kutusuna taşınamadı: {}", e));
+    }
+    if meta.is_dir() {
+        std::fs::remove_dir_all(&path).map_err(|e| format!("Klasör silinemedi: {}", e))
+    } else {
+        std::fs::remove_file(&path).map_err(|e| format!("Dosya silinemedi: {}", e))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -252,5 +337,81 @@ mod tests {
     fn stat_missing_is_none() {
         let d = tempfile::tempdir().unwrap();
         assert_eq!(stat_file(s(d.path()), "yok.txt".into()).unwrap(), None);
+    }
+
+    #[test]
+    fn valid_names() {
+        assert!(is_valid_name("a.txt"));
+        for bad in ["", "a/b", "a\\b", "..", ".", "a\0b"] {
+            assert!(!is_valid_name(bad), "{:?}", bad);
+        }
+    }
+
+    #[test]
+    fn create_file_and_dir() {
+        let d = tempfile::tempdir().unwrap();
+        let root = s(d.path());
+        create_entry(root.clone(), "a.txt".into(), false).unwrap();
+        create_entry(root.clone(), "sub".into(), true).unwrap();
+        create_entry(root.clone(), "sub/b.txt".into(), false).unwrap();
+        assert!(d.path().join("a.txt").is_file());
+        assert!(d.path().join("sub/b.txt").is_file());
+        assert!(create_entry(root.clone(), "a.txt".into(), false).is_err());
+        assert!(create_entry(root.clone(), "sub".into(), true).is_err());
+        assert!(create_entry(root.clone(), "yok/c.txt".into(), false).is_err());
+        assert!(!d.path().join("yok").exists());
+        for bad in ["", "..", "../x", "sub/.."] {
+            assert!(create_entry(root.clone(), bad.into(), false).is_err(), "{:?}", bad);
+        }
+    }
+
+    #[test]
+    fn rename_rules() {
+        let d = tempfile::tempdir().unwrap();
+        let root = s(d.path());
+        fs::write(d.path().join("a.txt"), "1").unwrap();
+        fs::write(d.path().join("b.txt"), "2").unwrap();
+        fs::create_dir(d.path().join("dir")).unwrap();
+        rename_entry(root.clone(), "a.txt".into(), "c.txt".into()).unwrap();
+        assert!(d.path().join("c.txt").is_file() && !d.path().join("a.txt").exists());
+        assert!(rename_entry(root.clone(), "c.txt".into(), "b.txt".into()).is_err());
+        assert!(rename_entry(root.clone(), "c.txt".into(), "../x.txt".into()).is_err());
+        assert!(rename_entry(root.clone(), "c.txt".into(), "".into()).is_err());
+        assert!(rename_entry(root.clone(), "".into(), "z".into()).is_err());
+        assert!(rename_entry(root.clone(), "dir".into(), "dir/ic".into()).is_err());
+        assert!(rename_entry(root.clone(), "yok".into(), "z".into()).is_err());
+        rename_entry(root, "c.txt".into(), "dir/c.txt".into()).unwrap();
+        assert!(d.path().join("dir/c.txt").is_file());
+    }
+
+    #[test]
+    fn delete_permanent_and_root_guard() {
+        let d = tempfile::tempdir().unwrap();
+        let root = s(d.path());
+        fs::write(d.path().join("a.txt"), "1").unwrap();
+        fs::create_dir_all(d.path().join("dir/ic")).unwrap();
+        fs::write(d.path().join("dir/ic/x.txt"), "1").unwrap();
+        delete_entry(root.clone(), "a.txt".into(), true).unwrap();
+        delete_entry(root.clone(), "dir".into(), true).unwrap();
+        assert!(!d.path().join("a.txt").exists() && !d.path().join("dir").exists());
+        // root koruması (çöp kutusu yolu için de): hiçbir şey silinmemeli
+        for rel in ["", ".", "./"] {
+            assert!(delete_entry(root.clone(), rel.into(), true).is_err());
+            assert!(delete_entry(root.clone(), rel.into(), false).is_err());
+        }
+        assert!(d.path().exists());
+        assert!(delete_entry(root, "yok".into(), true).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn delete_symlink_keeps_target() {
+        let d = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        fs::write(outside.path().join("keep.txt"), "x").unwrap();
+        std::os::unix::fs::symlink(outside.path(), d.path().join("link")).unwrap();
+        delete_entry(s(d.path()), "link".into(), true).unwrap();
+        assert!(!d.path().join("link").exists());
+        assert!(outside.path().join("keep.txt").is_file());
     }
 }
