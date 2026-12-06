@@ -40,3 +40,9 @@ export function remapPath(rel: string, from: string, to: string): string | null 
   if (rel.startsWith(`${from}/`)) return to + rel.slice(from.length);
   return null;
 }
+
+/** İki dizin listesi aynı mı (ad, tür, boyut)? Sessiz yenilemede gereksiz yeniden çizimi önler. */
+export function sameEntries(a: FsEntry[] | undefined, b: FsEntry[]): boolean {
+  if (!a || a.length !== b.length) return false;
+  return a.every((e, i) => e.name === b[i].name && e.is_dir === b[i].is_dir && e.size === b[i].size);
+}

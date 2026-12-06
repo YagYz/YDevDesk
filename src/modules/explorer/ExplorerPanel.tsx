@@ -9,8 +9,9 @@ import { editorCommands } from "../../lib/editor/commands";
 import { emitFileEvent } from "../../lib/editor/fileEvents";
 import { consumeNewFileRequest, subscribeNewFile, useExplorerRoot } from "../../lib/editor/explorerStore";
 import { api } from "../../lib/tauri";
+import { useVisibilityPoll } from "../../lib/useVisibilityPoll";
 import type { FsEntry } from "../../types";
-import { joinRel, parentRel, sortEntries, validateName } from "./treeModel";
+import { joinRel, parentRel, sameEntries, sortEntries, validateName } from "./treeModel";
 
 const IS_MAC = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
 const HIDDEN_KEY = "ydesk.explorer.showHidden";
@@ -78,6 +79,47 @@ export default function ExplorerPanel() {
     void loadDir("");
     expandedRef.current.forEach((rel) => void loadDir(rel));
   }, [loadDir]);
+
+  // Diskte oluşan/silinen/taşınan dosyalar için sessiz yenileme: açık klasörleri ~2 sn'de bir karşılaştırır
+  const childrenRef = useRef(children);
+  childrenRef.current = children;
+  const editingRef = useRef(editing);
+  editingRef.current = editing;
+  useVisibilityPoll(
+    async () => {
+      const r = rootRef.current;
+      if (!r || editingRef.current) return;
+      const dirs = ["", ...expandedRef.current];
+      const results = await Promise.all(
+        dirs.map(async (rel) => {
+          try {
+            return { rel, list: sortEntries(await api.listDir(r, rel, showHiddenRef.current)) };
+          } catch {
+            return { rel, list: null };
+          }
+        }),
+      );
+      if (rootRef.current !== r) return;
+      const changed = results.filter((x) => x.list && !sameEntries(childrenRef.current[x.rel], x.list));
+      const gone = results.filter((x) => x.list === null && x.rel !== "").map((x) => x.rel);
+      if (changed.length === 0 && gone.length === 0) return;
+      setChildren((c) => {
+        const next = { ...c };
+        for (const x of changed) next[x.rel] = x.list as FsEntry[];
+        for (const rel of gone) delete next[rel];
+        return next;
+      });
+      if (gone.length > 0) {
+        setExpanded((ex) => {
+          const next = new Set(ex);
+          gone.forEach((rel) => next.delete(rel));
+          return next;
+        });
+      }
+    },
+    2000,
+    !!root,
+  );
 
   const toggleDir = useCallback(
     (rel: string) => {

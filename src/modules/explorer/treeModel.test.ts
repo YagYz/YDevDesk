@@ -46,3 +46,12 @@ test("remapPath", () => {
   assert.equal(remapPath("src/ab", "src/a", "src/z"), null);
   assert.equal(remapPath("src/a/b/c.ts", "src/a", "src/z"), "src/z/b/c.ts");
 });
+
+test("sameEntries: aynı liste true, fark false", async () => {
+  const { sameEntries } = await import("./treeModel.ts");
+  const a = [{ name: "a", is_dir: false, size: 1 }, { name: "b", is_dir: true, size: 0 }];
+  assert.equal(sameEntries(a, [...a]), true);
+  assert.equal(sameEntries(undefined, a), false);
+  assert.equal(sameEntries(a, a.slice(0, 1)), false);
+  assert.equal(sameEntries(a, [{ ...a[0], size: 2 }, a[1]]), false);
+});
