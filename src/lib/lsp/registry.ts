@@ -46,6 +46,8 @@ type Instance = {
   restarts: number;
   stopping: boolean;
   starting: boolean;
+  /** Sunucunun son stderr satırları (başlatma hatasını açıklamak için). */
+  stderr: string[];
   /** Güven reddedildi: bu oturumda yeniden sorulmaz. */
   denied: boolean;
 };
@@ -188,7 +190,11 @@ async function startInstance(inst: Instance) {
     publishStatus(inst, "starting");
     const transport = new LspTransport(`lsp${++counter}`);
     const client = new LspClient(transport, inst.def, inst.root);
-    transport.onLog((line) => log(inst, "info", line));
+    inst.stderr = [];
+    transport.onLog((line) => {
+      inst.stderr = [...inst.stderr, line.trim()].filter(Boolean).slice(-6);
+      log(inst, "info", line);
+    });
     transport.onNotification("textDocument/publishDiagnostics", (p) => onDiagnostics(inst, p));
     transport.onExit((code) => onExit(inst, code));
     inst.stopping = false;
@@ -201,16 +207,30 @@ async function startInstance(inst: Instance) {
     for (const doc of inst.docs.values()) sendDidOpen(inst, doc);
   } catch (e) {
     inst.client = null;
-    publishStatus(inst, "error", String(e instanceof Error ? e.message : e));
-    log(inst, "error", `Başlatılamadı: ${e instanceof Error ? e.message : e}`);
+    const reason = startupFailure(inst, e);
+    publishStatus(inst, reason.state, reason.message);
+    log(inst, "error", `Başlatılamadı: ${reason.message}`);
   } finally {
     inst.starting = false;
   }
 }
 
+/** Başlatma sırasında sunucu kapandıysa (ör. rustup'ın boş `rust-analyzer` vekili) nedeni stderr'den çıkarır. */
+export function startupFailure(inst: Pick<Instance, "def" | "stderr">, e: unknown): { state: ServerState; message: string } {
+  const err = e instanceof Error ? e.message : String(e);
+  const tail = inst.stderr.join(" ").trim();
+  const text = tail || err;
+  if (/unknown binary|not found|no such file|command not found|is not installed|cannot find/i.test(tail)) {
+    return { state: "missing", message: `${inst.def.command} kurulu görünmüyor: ${text}` };
+  }
+  return { state: "error", message: text };
+}
+
 function onExit(inst: Instance, code: number | null) {
   inst.client = null;
   if (inst.stopping) return;
+  // Başlatma sırasında kapanma: yeniden deneme döngüsüne sokma, hata `startInstance` içinde raporlanır
+  if (inst.starting) return;
   const now = Date.now();
   inst.crashes.push(now);
   log(inst, "error", `Sunucu beklenmedik şekilde kapandı (çıkış kodu: ${code ?? "yok"})`);
@@ -279,7 +299,7 @@ export async function onModelOpened(args: { monaco: M; model: Model; root: strin
     const key = serverKey(pick.extId, pick.def.id, absRoot);
     let inst = instances.get(key);
     if (!inst) {
-      inst = { key, extId: pick.extId, extName: meta.extName, author: meta.author, def: pick.def, root: absRoot, state: "stopped", docs: new Map(), client: null, crashes: [], restarts: 0, stopping: false, starting: false, denied: false };
+      inst = { key, extId: pick.extId, extName: meta.extName, author: meta.author, def: pick.def, root: absRoot, state: "stopped", docs: new Map(), client: null, crashes: [], restarts: 0, stopping: false, starting: false, stderr: [], denied: false };
       instances.set(key, inst);
     }
     ensureProviders(monaco, model.getLanguageId());
