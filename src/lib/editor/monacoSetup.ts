@@ -4,6 +4,8 @@ import JsonWorker from "monaco-editor/language/json/json.worker?worker";
 import CssWorker from "monaco-editor/language/css/css.worker?worker";
 import HtmlWorker from "monaco-editor/language/html/html.worker?worker";
 import TsWorker from "monaco-editor/language/typescript/ts.worker?worker";
+import darkPlus from "@shikijs/themes/dark-plus";
+import lightPlus from "@shikijs/themes/light-plus";
 import { emmetCSS, emmetHTML } from "emmet-monaco-es";
 import { getEditorThemeChoice, isKnownTheme, subscribeEditorTheme } from "./themeChoice.ts";
 
@@ -12,34 +14,39 @@ export { monaco };
 /** Token renkleri sabit paletten gelir; yalnızca editör "kromu" tema CSS değişkenlerinden türetilir. */
 type PaletteEntry = { scope: string[]; fg: string; italic?: boolean };
 
+/** Monarch (Shiki'siz diller) için yedek palet: VS Code Dark+ / Light+ ile uyumlu. */
 const DARK: PaletteEntry[] = [
-  { scope: ["comment"], fg: "6b7d90", italic: true },
-  { scope: ["string", "string.regexp", "regexp"], fg: "a5e075" },
-  { scope: ["constant.numeric", "number"], fg: "f78c6c" },
-  { scope: ["keyword", "storage", "keyword.control"], fg: "c792ea" },
-  { scope: ["entity.name.function", "support.function", "function"], fg: "82aaff" },
-  { scope: ["entity.name.type", "entity.name.class", "support.type", "type"], fg: "ffcb6b" },
-  { scope: ["variable", "identifier"], fg: "d6deeb" },
-  { scope: ["constant", "constant.language", "predefined"], fg: "f78c6c" },
-  { scope: ["tag", "entity.name.tag"], fg: "ff6b81" },
-  { scope: ["attribute.name", "entity.other.attribute-name"], fg: "ffcb6b" },
-  { scope: ["attribute.value"], fg: "a5e075" },
-  { scope: ["delimiter", "punctuation"], fg: "89a0b5" },
+  { scope: ["comment"], fg: "6a9955" },
+  { scope: ["string", "string.regexp"], fg: "ce9178" },
+  { scope: ["regexp"], fg: "d16969" },
+  { scope: ["constant.numeric", "number"], fg: "b5cea8" },
+  { scope: ["keyword", "storage"], fg: "569cd6" },
+  { scope: ["keyword.control"], fg: "c586c0" },
+  { scope: ["entity.name.function", "support.function", "function"], fg: "dcdcaa" },
+  { scope: ["entity.name.type", "entity.name.class", "support.type", "type", "type.identifier"], fg: "4ec9b0" },
+  { scope: ["variable", "identifier"], fg: "9cdcfe" },
+  { scope: ["constant", "constant.language", "predefined"], fg: "569cd6" },
+  { scope: ["tag", "entity.name.tag"], fg: "569cd6" },
+  { scope: ["attribute.name", "entity.other.attribute-name"], fg: "9cdcfe" },
+  { scope: ["attribute.value"], fg: "ce9178" },
+  { scope: ["delimiter", "punctuation"], fg: "d4d4d4" },
 ];
 
 const LIGHT: PaletteEntry[] = [
-  { scope: ["comment"], fg: "7a8794", italic: true },
-  { scope: ["string", "string.regexp", "regexp"], fg: "2f7d32" },
-  { scope: ["constant.numeric", "number"], fg: "c2410c" },
-  { scope: ["keyword", "storage", "keyword.control"], fg: "7c3aed" },
-  { scope: ["entity.name.function", "support.function", "function"], fg: "1d4ed8" },
-  { scope: ["entity.name.type", "entity.name.class", "support.type", "type"], fg: "a16207" },
-  { scope: ["variable", "identifier"], fg: "1f2933" },
-  { scope: ["constant", "constant.language", "predefined"], fg: "c2410c" },
-  { scope: ["tag", "entity.name.tag"], fg: "be123c" },
-  { scope: ["attribute.name", "entity.other.attribute-name"], fg: "a16207" },
-  { scope: ["attribute.value"], fg: "2f7d32" },
-  { scope: ["delimiter", "punctuation"], fg: "56626f" },
+  { scope: ["comment"], fg: "008000" },
+  { scope: ["string", "string.regexp"], fg: "a31515" },
+  { scope: ["regexp"], fg: "811f3f" },
+  { scope: ["constant.numeric", "number"], fg: "098658" },
+  { scope: ["keyword", "storage"], fg: "0000ff" },
+  { scope: ["keyword.control"], fg: "af00db" },
+  { scope: ["entity.name.function", "support.function", "function"], fg: "795e26" },
+  { scope: ["entity.name.type", "entity.name.class", "support.type", "type", "type.identifier"], fg: "267f99" },
+  { scope: ["variable", "identifier"], fg: "001080" },
+  { scope: ["constant", "constant.language", "predefined"], fg: "0000ff" },
+  { scope: ["tag", "entity.name.tag"], fg: "800000" },
+  { scope: ["attribute.name", "entity.other.attribute-name"], fg: "e50000" },
+  { scope: ["attribute.value"], fg: "0451a5" },
+  { scope: ["delimiter", "punctuation"], fg: "000000" },
 ];
 
 export const THEME_DARK = "ydevdesk-dark";
@@ -88,23 +95,23 @@ function chrome() {
   return { bg, fg, accent, border, raised, dim, muted, light: luminance(bg) > 0.5 };
 }
 
-/** Shiki'nin (TextMate) ve Monaco'nun ortak kullandığı sabit palet; `register.ts` kullanır. */
+/**
+ * Shiki (TextMate) temaları: token renkleri VS Code'un Dark+ / Light+ temalarından birebir gelir;
+ * yalnızca editör zemini/yazısı uygulama temasından türetilir.
+ */
 export function ydevdeskShikiThemes() {
-  const mk = (name: string, type: "dark" | "light", pal: PaletteEntry[]) => {
+  const mk = (name: string, type: "dark" | "light", base: { tokenColors: unknown[]; colors?: Record<string, string> }) => {
     const c = chrome();
     return {
       name,
       type,
-      fg: pal.find((p) => p.scope[0] === "variable")!.fg,
+      fg: type === "dark" ? "d4d4d4" : "000000",
       bg: c.bg.slice(1),
-      colors: { "editor.background": c.bg, "editor.foreground": c.fg },
-      tokenColors: pal.map((p) => ({
-        scope: p.scope,
-        settings: { foreground: `#${p.fg}`, ...(p.italic ? { fontStyle: "italic" } : {}) },
-      })),
+      colors: { ...(base.colors ?? {}), "editor.background": c.bg, "editor.foreground": c.fg },
+      tokenColors: base.tokenColors,
     };
   };
-  return [mk(THEME_DARK, "dark", DARK), mk(THEME_LIGHT, "light", LIGHT)];
+  return [mk(THEME_DARK, "dark", darkPlus as never), mk(THEME_LIGHT, "light", lightPlus as never)];
 }
 
 function defineBuiltin(name: string, light: boolean, pal: PaletteEntry[]) {

@@ -207,3 +207,65 @@ export async function syncExtensions(disabled: string[]): Promise<ExtensionInfo[
   await applyExtensions(list, disabled);
   return list;
 }
+
+/**
+ * Yerleşik diller için VS Code'daki gibi TextMate (Shiki) renklendirmesi. Dilin grammar'ı ilk kullanımda
+ * yüklenir; yüklü bir (eklenti) grammar'ı varsa dokunulmaz. Monaco dil kimliği → Shiki grammar modülü.
+ */
+type GrammarLoad = () => Promise<{ default: unknown }>;
+const BUILTIN_GRAMMARS: Record<string, { load: GrammarLoad; alias?: string }> = {
+  javascript: { load: () => import("@shikijs/langs/javascript") },
+  typescript: { load: () => import("@shikijs/langs/tsx"), alias: "typescript" },
+  json: { load: () => import("@shikijs/langs/jsonc"), alias: "json" },
+  css: { load: () => import("@shikijs/langs/css") },
+  scss: { load: () => import("@shikijs/langs/scss") },
+  less: { load: () => import("@shikijs/langs/less") },
+  html: { load: () => import("@shikijs/langs/html") },
+  xml: { load: () => import("@shikijs/langs/xml") },
+  markdown: { load: () => import("@shikijs/langs/markdown") },
+  yaml: { load: () => import("@shikijs/langs/yaml") },
+  python: { load: () => import("@shikijs/langs/python") },
+  rust: { load: () => import("@shikijs/langs/rust") },
+  go: { load: () => import("@shikijs/langs/go") },
+  c: { load: () => import("@shikijs/langs/c") },
+  cpp: { load: () => import("@shikijs/langs/cpp") },
+  java: { load: () => import("@shikijs/langs/java") },
+  csharp: { load: () => import("@shikijs/langs/csharp") },
+  php: { load: () => import("@shikijs/langs/php") },
+  ruby: { load: () => import("@shikijs/langs/ruby") },
+  sql: { load: () => import("@shikijs/langs/sql") },
+  lua: { load: () => import("@shikijs/langs/lua") },
+  kotlin: { load: () => import("@shikijs/langs/kotlin") },
+  swift: { load: () => import("@shikijs/langs/swift") },
+  dart: { load: () => import("@shikijs/langs/dart") },
+  shell: { load: () => import("@shikijs/langs/shellscript"), alias: "shell" },
+  powershell: { load: () => import("@shikijs/langs/powershell") },
+  dockerfile: { load: () => import("@shikijs/langs/dockerfile") },
+  ini: { load: () => import("@shikijs/langs/ini") },
+};
+
+const builtinDone = new Set<string>();
+
+export function hasBuiltinGrammar(langId: string): boolean {
+  return langId in BUILTIN_GRAMMARS;
+}
+
+export async function ensureBuiltinHighlight(langId: string): Promise<void> {
+  const def = BUILTIN_GRAMMARS[langId];
+  if (!def || builtinDone.has(langId)) return;
+  builtinDone.add(langId);
+  try {
+    setupMonaco();
+    const h = await getHighlighter();
+    if (h.getLoadedLanguages().includes(langId)) return; // eklenti grammar'ı zaten var
+    const arr = (await def.load()).default as Record<string, unknown>[];
+    const main = arr[arr.length - 1];
+    const aliases = [...((main.aliases as string[] | undefined) ?? []), ...(def.alias ? [def.alias] : [])];
+    await h.loadLanguage(...(arr.slice(0, -1) as never[]), { ...main, aliases } as never);
+    rewire(h);
+    applyEditorTheme();
+  } catch (e) {
+    builtinDone.delete(langId);
+    console.warn(`Renklendirme grammar'ı yüklenemedi (${langId}):`, e);
+  }
+}

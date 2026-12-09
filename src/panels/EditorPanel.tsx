@@ -154,12 +154,18 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
         if (cancelled) return;
         setup.setupMonaco();
         registerPrettier(setup.monaco);
+        const reg = await import("../lib/extensions/register");
         try {
           // Eklenti dilleri/temaları editör oluşmadan kaydedilsin (hata editörü engellemez)
-          const reg = await import("../lib/extensions/register");
           await reg.syncExtensions(disabledExtRef.current);
         } catch (e) {
           console.warn("Eklentiler yüklenemedi:", e);
+        }
+        try {
+          // VS Code gibi TextMate renklendirmesi: dilin grammar'ı model oluşmadan yüklenir
+          await reg.ensureBuiltinHighlight(setup.detectLanguage(rel));
+        } catch (e) {
+          console.warn("Renklendirme yüklenemedi:", e);
         }
         if (cancelled || !hostRef.current) return;
         const { monaco } = setup;
