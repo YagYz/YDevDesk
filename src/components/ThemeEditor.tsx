@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ImagePlus, RotateCcw, Save, X } from "lucide-react";
+import { FolderOpen, ImagePlus, RotateCcw, Save, X } from "lucide-react";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useSettings } from "../context/SettingsContext";
 import { api } from "../lib/tauri";
 import { applyTheme, effectiveTerminalPalette, invalidateThemeImage, MIN_OPACITY, resolveEffective } from "../lib/themes";
@@ -110,13 +111,28 @@ export function ThemeEditor({
     applyTheme(theme, next, { bustImage });
   };
 
-  const importImage = async () => {
+  const importImage = async (path = imagePath) => {
     setErr("");
     try {
-      const name = await api.importThemeImage(imagePath);
+      const name = await api.importThemeImage(path);
       invalidateThemeImage();
       setImagePath("");
       commit({ ...ov, background: { ...ov.background, image: name } }, true);
+    } catch (e) {
+      setErr(String(e));
+    }
+  };
+
+  // Sistem dosya seçicisinden görsel seç ve doğrudan uygula.
+  const browseImage = async () => {
+    setErr("");
+    try {
+      const picked = await openDialog({
+        multiple: false,
+        directory: false,
+        filters: [{ name: "Görsel", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }],
+      });
+      if (typeof picked === "string" && picked) await importImage(picked);
     } catch (e) {
       setErr(String(e));
     }
@@ -195,8 +211,16 @@ export function ThemeEditor({
           />
           <button
             type="button"
+            onClick={() => void browseImage()}
+            title="Klasörden görsel seç"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] border border-[var(--border)] hover:border-[var(--accent)]/50 cursor-pointer"
+          >
+            <FolderOpen className="w-3 h-3" /> Gözat
+          </button>
+          <button
+            type="button"
             disabled={!imagePath.trim()}
-            onClick={() => void importImage()}
+            onClick={() => void importImage(imagePath)}
             className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] border border-[var(--border)] hover:border-[var(--accent)]/50 disabled:opacity-40 cursor-pointer"
           >
             <ImagePlus className="w-3 h-3" /> Uygula
