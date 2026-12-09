@@ -193,6 +193,8 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
           fontSize: 13,
           fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
           tabSize: 4,
+          insertSpaces: true,
+          detectIndentation: false,
           tabCompletion: "on",
           quickSuggestions: { other: true, comments: false, strings: true },
           autoClosingBrackets: "languageDefined",

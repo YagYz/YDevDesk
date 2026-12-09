@@ -11,43 +11,18 @@ import { getEditorThemeChoice, isKnownTheme, subscribeEditorTheme } from "./them
 
 export { monaco };
 
-/** Token renkleri sabit paletten gelir; yalnızca editör "kromu" tema CSS değişkenlerinden türetilir. */
-type PaletteEntry = { scope: string[]; fg: string; italic?: boolean };
-
-/** Monarch (Shiki'siz diller) için yedek palet: VS Code Dark+ / Light+ ile uyumlu. */
-const DARK: PaletteEntry[] = [
-  { scope: ["comment"], fg: "6a9955" },
-  { scope: ["string", "string.regexp"], fg: "ce9178" },
-  { scope: ["regexp"], fg: "d16969" },
-  { scope: ["constant.numeric", "number"], fg: "b5cea8" },
-  { scope: ["keyword", "storage"], fg: "569cd6" },
-  { scope: ["keyword.control"], fg: "c586c0" },
-  { scope: ["entity.name.function", "support.function", "function"], fg: "dcdcaa" },
-  { scope: ["entity.name.type", "entity.name.class", "support.type", "type", "type.identifier"], fg: "4ec9b0" },
-  { scope: ["variable", "identifier"], fg: "9cdcfe" },
-  { scope: ["constant", "constant.language", "predefined"], fg: "569cd6" },
-  { scope: ["tag", "entity.name.tag"], fg: "569cd6" },
-  { scope: ["attribute.name", "entity.other.attribute-name"], fg: "9cdcfe" },
-  { scope: ["attribute.value"], fg: "ce9178" },
-  { scope: ["delimiter", "punctuation"], fg: "d4d4d4" },
-];
-
-const LIGHT: PaletteEntry[] = [
-  { scope: ["comment"], fg: "008000" },
-  { scope: ["string", "string.regexp"], fg: "a31515" },
-  { scope: ["regexp"], fg: "811f3f" },
-  { scope: ["constant.numeric", "number"], fg: "098658" },
-  { scope: ["keyword", "storage"], fg: "0000ff" },
-  { scope: ["keyword.control"], fg: "af00db" },
-  { scope: ["entity.name.function", "support.function", "function"], fg: "795e26" },
-  { scope: ["entity.name.type", "entity.name.class", "support.type", "type", "type.identifier"], fg: "267f99" },
-  { scope: ["variable", "identifier"], fg: "001080" },
-  { scope: ["constant", "constant.language", "predefined"], fg: "0000ff" },
-  { scope: ["tag", "entity.name.tag"], fg: "800000" },
-  { scope: ["attribute.name", "entity.other.attribute-name"], fg: "e50000" },
-  { scope: ["attribute.value"], fg: "0451a5" },
-  { scope: ["delimiter", "punctuation"], fg: "000000" },
-];
+/** TextMate `tokenColors` → Monaco kuralları. Shiki köprüsü token'ı renge göre bu kuralların kapsam adıyla eşler, bu yüzden aynı kural kümesi kullanılmalı. */
+type TokenColor = { scope?: string | string[]; settings?: { foreground?: string; fontStyle?: string } };
+const norm = (c?: string) => (c ? c.replace("#", "").toLowerCase() : undefined);
+function monacoRules(tokenColors: TokenColor[]) {
+  return tokenColors.flatMap((tc) => {
+    const fg = norm(tc.settings?.foreground);
+    const fontStyle = tc.settings?.fontStyle;
+    if (!fg && !fontStyle) return [];
+    const scopes = Array.isArray(tc.scope) ? tc.scope : tc.scope ? [tc.scope] : [];
+    return scopes.map((token) => ({ token, ...(fg ? { foreground: fg } : {}), ...(fontStyle ? { fontStyle } : {}) }));
+  });
+}
 
 export const THEME_DARK = "ydevdesk-dark";
 export const THEME_LIGHT = "ydevdesk-light";
@@ -114,14 +89,12 @@ export function ydevdeskShikiThemes() {
   return [mk(THEME_DARK, "dark", darkPlus as never), mk(THEME_LIGHT, "light", lightPlus as never)];
 }
 
-function defineBuiltin(name: string, light: boolean, pal: PaletteEntry[]) {
+function defineBuiltin(name: string, light: boolean, base: { tokenColors: TokenColor[] }) {
   const c = chrome();
   monaco.editor.defineTheme(name, {
     base: light ? "vs" : "vs-dark",
     inherit: true,
-    rules: pal.flatMap((p) =>
-      p.scope.map((token) => ({ token, foreground: p.fg, ...(p.italic ? { fontStyle: "italic" } : {}) })),
-    ),
+    rules: monacoRules(base.tokenColors),
     colors: {
       "editor.background": c.bg,
       "editor.foreground": c.fg,
@@ -147,8 +120,8 @@ function defineBuiltin(name: string, light: boolean, pal: PaletteEntry[]) {
 /** Seçili editör temasını (eklenti teması ya da uygulama temasından türeyen varsayılan) uygular. */
 export function applyEditorTheme() {
   const c = chrome();
-  defineBuiltin(THEME_DARK, false, DARK);
-  defineBuiltin(THEME_LIGHT, true, LIGHT);
+  defineBuiltin(THEME_DARK, false, darkPlus as never);
+  defineBuiltin(THEME_LIGHT, true, lightPlus as never);
   const choice = getEditorThemeChoice();
   const name = choice && isKnownTheme(choice) ? choice : c.light ? THEME_LIGHT : THEME_DARK;
   monaco.editor.setTheme(name);
