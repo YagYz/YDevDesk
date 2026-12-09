@@ -214,6 +214,11 @@ async fn check_via_api(current: &str) -> Result<UpdateCheckResult, String> {
     })
 }
 
+/// Windows NSIS kurulumunu sihirbazsız çalıştırır: `/S` sessiz, `/UPDATE` güncelleme modu
+/// (eski sürüm kendiliğinden kaldırılıp yenisi aynı dizine kurulur), `/R` bitince uygulamayı yeniden başlatır.
+/// Kurulum `currentUser` modunda olduğundan yönetici izni (UAC) istenmez.
+pub(crate) const WINDOWS_SILENT_ARGS: [&str; 3] = ["/S", "/UPDATE", "/R"];
+
 /// Yeni AppImage'ı, eski sürümün bağlama dizinine işaret eden ortam değişkenleri olmadan başlatır.
 #[cfg(any(all(unix, not(target_os = "macos")), all(unix, test)))]
 pub(crate) fn relaunch_command(target: &std::path::Path) -> std::process::Command {
@@ -287,13 +292,18 @@ pub async fn install_app_update(app: AppHandle, asset_url: String) -> Result<Str
 
     #[cfg(target_os = "windows")]
     {
+        use std::os::windows::process::CommandExt;
+        // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW: kurulum biz kapanınca da sürer, pencere açılmaz.
+        const FLAGS: u32 = 0x0000_0008 | 0x0000_0200 | 0x0800_0000;
         let out = std::env::temp_dir().join("ydevdesk-setup.exe");
         std::fs::write(&out, &bytes).map_err(|e| e.to_string())?;
         std::process::Command::new(&out)
+            .args(WINDOWS_SILENT_ARGS)
+            .creation_flags(FLAGS)
             .spawn()
-            .map_err(|e| format!("Kurulum sihirbazı başlatılamadı: {}", e))?;
+            .map_err(|e| format!("Güncelleme başlatılamadı: {}", e))?;
         app.exit(0);
-        return Ok("Windows kurulum sihirbazı başlatılıyor…".into());
+        return Ok("Güncelleniyor, uygulama kendiliğinden yeniden açılacak…".into());
     }
 
     #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
@@ -368,6 +378,13 @@ mod fallback_tests {
         for key in ["APPIMAGE", "APPDIR", "ARGV0", "OWD"] {
             assert!(cmd.get_envs().any(|(k, v)| k == key && v.is_none()), "{key}");
         }
+    }
+
+    #[test]
+    fn windows_update_runs_silently_without_wizard() {
+        assert!(WINDOWS_SILENT_ARGS.contains(&"/S"));
+        assert!(WINDOWS_SILENT_ARGS.contains(&"/UPDATE"));
+        assert!(WINDOWS_SILENT_ARGS.contains(&"/R"));
     }
 
     #[test]

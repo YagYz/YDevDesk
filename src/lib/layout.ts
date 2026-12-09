@@ -86,6 +86,9 @@ export function buildDefaultLayout(api: DockviewApi, settings?: AppSettings) {
 
   addModule(api, "sessions", { referencePanel: MAIN_TERMINAL_ID, direction: "left" });
   addModule(api, "quick_actions", { referencePanel: "sessions", direction: "below" });
+  // İlk açılışta dosya ağacı hazır gelsin: Explorer, oturumlar grubunda sekme ve aktif.
+  addModule(api, "explorer", { referencePanel: "sessions", direction: "within" });
+  api.getPanel("explorer")?.api.setActive();
 
   api.getPanel("agent_usage")?.api.setSize({ width: 320, height: 250 });
   api.getPanel("sessions")?.api.setSize({ width: 250 });

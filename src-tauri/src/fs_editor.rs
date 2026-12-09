@@ -145,6 +145,17 @@ pub fn stat_file(root: String, rel: String) -> Result<Option<u64>, String> {
     }
 }
 
+/// Sürükle-bırakla gelen mutlak yolun türü: "file", "dir" ya da "none".
+#[tauri::command]
+pub fn classify_path(path: String) -> String {
+    match std::fs::metadata(path.trim()) {
+        Ok(m) if m.is_dir() => "dir",
+        Ok(m) if m.is_file() => "file",
+        _ => "none",
+    }
+    .to_string()
+}
+
 /// Ad doğrulaması: boş değil, `/` `\` `\0` içermez, `.`/`..` değil.
 pub(crate) fn is_valid_name(name: &str) -> bool {
     !name.is_empty()

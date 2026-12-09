@@ -255,6 +255,8 @@ export type ThemeManifest = {
   description: string;
   author: string;
   builtin: boolean;
+  /** Klasör temasında `themes/` altındaki klasör adı (id'den farklı olabilir). */
+  dir?: string | null;
   vars: Record<string, string>;
   terminal?: Record<string, string> | null;
   background?: ThemeBackground | null;
