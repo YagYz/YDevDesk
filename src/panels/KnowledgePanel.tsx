@@ -5,6 +5,9 @@ import { api } from "../lib/tauri";
 import { useVisibilityPoll } from "../lib/useVisibilityPoll";
 import type { Knowledge, KnowledgeEntry } from "../types";
 
+/** Etiket çok olunca liste sonsuz uzamasın: başta bu kadarı (aktif etiket her zaman görünür). */
+const TAG_PREVIEW = 8;
+
 const KNOWN_AGENTS = ["claude", "codex", "agy", "user"];
 
 function agentLabel(agent: string): string {
@@ -45,6 +48,7 @@ export default function KnowledgePanel() {
   const [search, setSearch] = useState("");
   const [tag, setTag] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [tagsOpen, setTagsOpen] = useState(false);
 
   useEffect(() => {
     const id = window.setTimeout(() => setSearch(searchInput.trim()), 300);
@@ -78,8 +82,8 @@ export default function KnowledgePanel() {
         className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs outline-none focus:border-[var(--accent)] select-text shrink-0"
       />
       {tags.length > 0 && (
-        <div className="flex flex-wrap gap-1 shrink-0">
-          {tags.map(([name, count]) => {
+        <div className={`flex flex-wrap gap-1 shrink-0 ${tagsOpen ? "max-h-28 overflow-y-auto" : ""}`}>
+          {(tagsOpen ? tags : tags.filter(([name], i) => i < TAG_PREVIEW || name === tag)).map(([name, count]) => {
             const active = tag === name;
             return (
               <button
@@ -96,6 +100,15 @@ export default function KnowledgePanel() {
               </button>
             );
           })}
+          {tags.length > TAG_PREVIEW && (
+            <button
+              type="button"
+              onClick={() => setTagsOpen((o) => !o)}
+              className="px-1.5 py-0.5 rounded-full border border-dashed border-[var(--border)] text-[10px] font-mono cursor-pointer text-[var(--txt-muted)] hover:text-[var(--txt-main)]"
+            >
+              {tagsOpen ? "daha az" : `+${tags.length - TAG_PREVIEW}`}
+            </button>
+          )}
         </div>
       )}
       <ErrorBanner error={error} compact />
