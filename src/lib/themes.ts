@@ -10,6 +10,11 @@ export const USER_IMAGE_DIR = "_user";
 const BASE_KEYS = new Set(["--bg", "--surface", "--surface-raised"]);
 
 export const MIN_OPACITY = 0.2;
+/** Görselli temada opaklık belirtilmemişse yüzeyler hafif şeffaf kalır; yoksa görsel opak panellerin arkasında görünmez. */
+export const IMAGE_DEFAULT_OPACITY = 0.82;
+
+/** Önceki temanın yazdığı satır içi değişkenler; yeni temada olmayanlar temizlenir (renk karışmasın). */
+let appliedVars = new Set<string>();
 
 export type EffectiveTheme = {
   background: { image: string | null; imageDir: string; fit: NonNullable<ThemeBackground["fit"]>; blur: number; dim: number };
@@ -29,7 +34,7 @@ export function resolveEffective(theme: ThemeManifest, ov: ThemeOverrides | unde
   const ob = ov?.background ?? {};
   // image: undefined → temanın görseli, null → görsel yok, string → kullanıcı görseli
   let image: string | null = tb.image ?? null;
-  let imageDir = theme.id;
+  let imageDir = theme.dir || theme.id;
   if (ob.image === null) image = null;
   else if (typeof ob.image === "string" && ob.image) {
     image = ob.image;
@@ -44,12 +49,22 @@ export function resolveEffective(theme: ThemeManifest, ov: ThemeOverrides | unde
       blur: clamp(num(ob.blur ?? tb.blur, 0), 0, 40),
       dim: clamp(num(ob.dim ?? tb.dim, 0), 0, 0.9),
     },
-    surfaceOpacity: clamp(num(ov?.opacity?.surface ?? theme.opacity?.surface, 1), MIN_OPACITY, 1),
-    terminalOpacity: clamp(num(ov?.opacity?.terminal ?? theme.opacity?.terminal, 1), MIN_OPACITY, 1),
+    surfaceOpacity: clamp(num(ov?.opacity?.surface ?? theme.opacity?.surface, image ? IMAGE_DEFAULT_OPACITY : 1), MIN_OPACITY, 1),
+    terminalOpacity: clamp(num(ov?.opacity?.terminal ?? theme.opacity?.terminal, image ? IMAGE_DEFAULT_OPACITY : 1), MIN_OPACITY, 1),
     terminalColors: { ...(theme.terminal ?? {}), ...(ov?.terminal ?? {}) },
     fontSize: clamp(num(topt.font_size, 13), 8, 28),
     cursorStyle: topt.cursor_style === "underline" || topt.cursor_style === "bar" ? topt.cursor_style : "block",
   };
+}
+
+/** `#rgb`/`#rrggbb` rengin açık (yüksek luminans) olup olmadığı; çözülemezse koyu sayılır. */
+function isLightColor(color: string): boolean {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})/i.exec(color.trim());
+  if (!m) return false;
+  let h = m[1];
+  if (h.length === 3) h = h.replace(/./g, "$&$&");
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6;
 }
 
 const imageCache = new Map<string, Promise<string>>();
@@ -111,10 +126,17 @@ function paintBackground(eff: EffectiveTheme["background"], url: string): void {
 export function applyTheme(theme: ThemeManifest | undefined, overrides?: ThemeOverrides, opts?: { bustImage?: boolean }): void {
   if (!theme) return;
   const root = document.documentElement;
+  const next = new Set<string>();
   for (const [key, val] of Object.entries(theme.vars)) {
     if (!key.startsWith("--")) continue;
-    root.style.setProperty(BASE_KEYS.has(key) ? `${key}-base` : key, val);
+    const prop = BASE_KEYS.has(key) ? `${key}-base` : key;
+    root.style.setProperty(prop, val);
+    next.add(prop);
   }
+  // Önceki temadan kalan, yeni temada tanımlı olmayan değişkenleri düşür → :root varsayılanına dönsün
+  for (const prop of appliedVars) if (!next.has(prop)) root.style.removeProperty(prop);
+  appliedVars = next;
+  root.style.colorScheme = isLightColor(theme.vars["--bg"] ?? getComputedStyle(root).getPropertyValue("--bg-base")) ? "light" : "dark";
   const eff = resolveEffective(theme, overrides);
   root.style.setProperty("--surface-opacity", String(eff.surfaceOpacity));
 
@@ -134,7 +156,8 @@ export function applyTheme(theme: ThemeManifest | undefined, overrides?: ThemeOv
     .then((url) => {
       if (gen === imageGen) paintBackground(eff.background, url);
     })
-    .catch(() => {
+    .catch((e) => {
+      console.warn(`Tema görseli yüklenemedi (${eff.background.imageDir}/${eff.background.image}):`, e);
       if (gen === imageGen) removeLayer();
     });
 }

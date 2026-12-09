@@ -43,6 +43,9 @@ pub struct ThemeManifest {
     pub author: String,
     #[serde(default)]
     pub builtin: bool,
+    /// Klasör temasında `themes/` altındaki klasör adı (id'den farklı olabilir); düz `.json` temasında boş.
+    #[serde(default)]
+    pub dir: Option<String>,
     pub vars: HashMap<String, String>,
     #[serde(default)]
     pub terminal: Option<HashMap<String, String>>,
@@ -224,12 +227,14 @@ pub fn list_themes() -> Vec<ThemeManifest> {
         let mut custom = Vec::new();
         for entry in entries.flatten() {
             let mut path = entry.path();
+            let mut folder: Option<String> = None;
             if path.is_dir() {
                 // Klasör teması: <id>/theme.json (+ görsel). `_user` kullanıcı görseli için ayrılmıştır.
                 let name = entry.file_name().to_string_lossy().to_string();
                 if !is_safe_id(&name) || name == USER_DIR {
                     continue;
                 }
+                folder = Some(name);
                 path = path.join("theme.json");
             }
             if !path.is_file() {
@@ -247,6 +252,7 @@ pub fn list_themes() -> Vec<ThemeManifest> {
                     continue;
                 }
                 theme.builtin = false;
+                theme.dir = folder;
                 custom.push(theme);
             }
         }
@@ -320,7 +326,6 @@ pub fn create_sample_theme() -> Result<ThemeManifest, String> {
             ("cursor", "#f43f5e"),
             ("selectionBackground", "#5c274e"),
         ])),
-        opacity: Some(ThemeOpacity { surface: Some(1.0), terminal: Some(1.0) }),
         terminal_options: Some(TerminalOptions { font_size: Some(13.0), cursor_style: Some("block".to_string()) }),
         ..Default::default()
     };
@@ -345,13 +350,13 @@ fn image_mime(name: &str) -> Option<&'static str> {
     }
 }
 
+/// Boşluk ve Unicode (ör. "Ekran Görüntüsü.png") serbest; yol ayırıcı, `..` ve kontrol karakteri yasak.
 fn is_safe_file_name(name: &str) -> bool {
     !name.is_empty()
-        && name.len() <= 128
+        && name.len() <= 255
         && !name.starts_with('.')
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
+        && !name.contains("..")
+        && !name.chars().any(|c| c == '/' || c == '\\' || c == ':' || c.is_control())
 }
 
 fn base64_encode(data: &[u8]) -> String {
@@ -369,6 +374,34 @@ fn base64_encode(data: &[u8]) -> String {
     out
 }
 
+/// Görsel yolu, sırayla: `themes/<dir>/<görsel>`, `themes/<görsel>`, `themes/<herhangi-alt-klasör>/<görsel>`
+/// (düz `.json` teması + görseli komşu klasöre koyan kullanıcı). `_user` yalnızca kendi klasöründe aranır.
+fn locate_theme_image(root: &std::path::Path, dir_id: &str, image: &str) -> PathBuf {
+    let in_dir = root.join(dir_id).join(image);
+    if in_dir.is_file() || dir_id == USER_DIR {
+        return in_dir;
+    }
+    let in_root = root.join(image);
+    if in_root.is_file() {
+        return in_root;
+    }
+    if let Ok(rd) = std::fs::read_dir(root) {
+        let mut dirs: Vec<PathBuf> = rd
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_dir() && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n != USER_DIR && is_safe_id(n)))
+            .collect();
+        dirs.sort();
+        for d in dirs {
+            let f = d.join(image);
+            if f.is_file() {
+                return f;
+            }
+        }
+    }
+    in_dir
+}
+
 /// Tema klasöründeki (veya `_user`) görseli doğrulayıp `data:` URL olarak döndürür.
 #[tauri::command]
 pub fn read_theme_image(theme_id: String, image: String) -> Result<String, String> {
@@ -379,8 +412,7 @@ pub fn read_theme_image(theme_id: String, image: String) -> Result<String, Strin
     let root = themes_root_dir();
     let canon_root =
         std::fs::canonicalize(&root).map_err(|e| format!("Tema dizini bulunamadı: {}", e))?;
-    let canon = std::fs::canonicalize(root.join(&theme_id).join(&image))
-        .map_err(|e| format!("Görsel bulunamadı: {}", e))?;
+    let canon = std::fs::canonicalize(locate_theme_image(&root, &theme_id, &image)).map_err(|e| format!("Görsel bulunamadı: {}", e))?;
     if !canon.starts_with(&canon_root) || !canon.is_file() {
         return Err("İzin verilmeyen görsel yolu.".to_string());
     }
@@ -460,7 +492,7 @@ pub fn save_custom_theme(mut theme: ThemeManifest, image_dir: Option<String>) ->
         }
         let canon_root =
             std::fs::canonicalize(&root).map_err(|e| format!("Tema dizini bulunamadı: {}", e))?;
-        let canon = std::fs::canonicalize(root.join(&src_id).join(&name))
+        let canon = std::fs::canonicalize(locate_theme_image(&root, &src_id, &name))
             .map_err(|e| format!("Görsel bulunamadı: {}", e))?;
         if !canon.starts_with(&canon_root) || !canon.is_file() {
             return Err("İzin verilmeyen görsel yolu.".to_string());
@@ -546,5 +578,67 @@ mod tests {
         assert!(save_custom_theme(t.clone(), None).is_err());
         t.id = USER_DIR.into();
         assert!(save_custom_theme(t, None).is_err());
+    }
+
+    fn tmp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("ydd-theme-{}-{}", name, std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn locate_prefers_dir_then_root() {
+        let root = tmp("locate");
+        std::fs::create_dir_all(root.join("aloo")).unwrap();
+        std::fs::write(root.join("aloo/background.jpg"), b"x").unwrap();
+        std::fs::write(root.join("flat.jpg"), b"x").unwrap();
+        assert_eq!(locate_theme_image(&root, "aloo", "background.jpg"), root.join("aloo/background.jpg"));
+        // klasör adı ≠ tema id ya da düz json: kökteki dosyaya düşer
+        assert_eq!(locate_theme_image(&root, "obsidian-cyan", "flat.jpg"), root.join("flat.jpg"));
+        // düz json + görsel komşu klasörde
+        assert_eq!(locate_theme_image(&root, "obsidian-cyan", "background.jpg"), root.join("aloo/background.jpg"));
+        // hiçbir yerde yok: hata mesajı için beklenen yol
+        assert_eq!(locate_theme_image(&root, "x", "none.png"), root.join("x/none.png"));
+    }
+
+    #[test]
+    fn file_name_rules() {
+        assert!(is_safe_file_name("background.jpg"));
+        assert!(is_safe_file_name("Ekran Görüntüsü.png"));
+        assert!(!is_safe_file_name("../x.png"));
+        assert!(!is_safe_file_name("a/b.png"));
+        assert!(!is_safe_file_name(".hidden.png"));
+    }
+
+    #[test]
+    fn manifest_parses_docs_example_and_ignores_unknown_fields() {
+        let j = r##"{"id":"obsidian-cyan","name":"Obsidian Cyan","mode":"dark","vars":{"--bg":"#0b0e14"},
+          "background":{"image":"background.jpg","fit":"cover","blur":6,"dim":0.45}}"##;
+        let t: ThemeManifest = serde_json::from_str(j).unwrap();
+        assert_eq!(t.background.unwrap().image.as_deref(), Some("background.jpg"));
+        assert!(t.dir.is_none());
+    }
+
+    /// Arkadaşın düzeni: docs örneği + klasör adı (aloo) tema id'sinden farklı. Env'e dokunan tek test.
+    #[test]
+    fn folder_theme_with_different_dir_name_loads_image() {
+        let cfg = tmp("e2e");
+        unsafe { std::env::set_var("YDEVDESK_CONFIG_DIR", &cfg) };
+        let dir = cfg.join("themes/aloo");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("theme.json"),
+            r##"{"id":"obsidian-cyan","name":"X","vars":{"--bg":"#000"},"background":{"image":"background.jpg"}}"##,
+        )
+        .unwrap();
+        std::fs::write(dir.join("background.jpg"), b"\xff\xd8\xff").unwrap();
+        let t = list_themes().into_iter().find(|t| t.id == "obsidian-cyan").expect("tema listelenmeli");
+        assert_eq!(t.dir.as_deref(), Some("aloo"));
+        let url = read_theme_image(t.dir.clone().unwrap(), "background.jpg".into()).unwrap();
+        assert!(url.starts_with("data:image/jpeg;base64,"));
+        // id ile aranırsa da (eski istemci) komşu klasör taramasıyla bulunur
+        assert!(read_theme_image("obsidian-cyan".into(), "background.jpg".into()).is_ok());
+        unsafe { std::env::remove_var("YDEVDESK_CONFIG_DIR") };
     }
 }
