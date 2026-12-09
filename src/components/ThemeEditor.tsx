@@ -166,6 +166,7 @@ export function ThemeEditor({
           author: "",
           builtin: false,
           vars: theme.vars,
+          editor: theme.editor,
           terminal: { ...(theme.terminal ?? {}), ...(ov.terminal ?? {}) },
           background: { image: eff.background.image, fit: eff.background.fit, blur: eff.background.blur, dim: eff.background.dim },
           opacity: { surface: eff.surfaceOpacity, terminal: eff.terminalOpacity },

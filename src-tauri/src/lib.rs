@@ -119,6 +119,7 @@ pub fn run() {
             config::save_session_prefs,
             config::default_projects_root,
             updater::get_app_version,
+            platform::default_shell_name,
             updater::check_app_update,
             updater::install_app_update,
             agents_installer::check_agent_environment,

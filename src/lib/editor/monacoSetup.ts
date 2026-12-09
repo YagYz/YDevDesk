@@ -4,46 +4,41 @@ import JsonWorker from "monaco-editor/language/json/json.worker?worker";
 import CssWorker from "monaco-editor/language/css/css.worker?worker";
 import HtmlWorker from "monaco-editor/language/html/html.worker?worker";
 import TsWorker from "monaco-editor/language/typescript/ts.worker?worker";
+import darkPlus from "@shikijs/themes/dark-plus";
+import lightPlus from "@shikijs/themes/light-plus";
 import { emmetCSS, emmetHTML } from "emmet-monaco-es";
+import { getEditorTokenKey, getEditorTokenOverrides, overrideTokenColors } from "./editorTokens.ts";
 import { getEditorThemeChoice, isKnownTheme, subscribeEditorTheme } from "./themeChoice.ts";
 
 export { monaco };
 
-/** Token renkleri sabit paletten gelir; yalnızca editör "kromu" tema CSS değişkenlerinden türetilir. */
-type PaletteEntry = { scope: string[]; fg: string; italic?: boolean };
-
-const DARK: PaletteEntry[] = [
-  { scope: ["comment"], fg: "6b7d90", italic: true },
-  { scope: ["string", "string.regexp", "regexp"], fg: "a5e075" },
-  { scope: ["constant.numeric", "number"], fg: "f78c6c" },
-  { scope: ["keyword", "storage", "keyword.control"], fg: "c792ea" },
-  { scope: ["entity.name.function", "support.function", "function"], fg: "82aaff" },
-  { scope: ["entity.name.type", "entity.name.class", "support.type", "type"], fg: "ffcb6b" },
-  { scope: ["variable", "identifier"], fg: "d6deeb" },
-  { scope: ["constant", "constant.language", "predefined"], fg: "f78c6c" },
-  { scope: ["tag", "entity.name.tag"], fg: "ff6b81" },
-  { scope: ["attribute.name", "entity.other.attribute-name"], fg: "ffcb6b" },
-  { scope: ["attribute.value"], fg: "a5e075" },
-  { scope: ["delimiter", "punctuation"], fg: "89a0b5" },
-];
-
-const LIGHT: PaletteEntry[] = [
-  { scope: ["comment"], fg: "7a8794", italic: true },
-  { scope: ["string", "string.regexp", "regexp"], fg: "2f7d32" },
-  { scope: ["constant.numeric", "number"], fg: "c2410c" },
-  { scope: ["keyword", "storage", "keyword.control"], fg: "7c3aed" },
-  { scope: ["entity.name.function", "support.function", "function"], fg: "1d4ed8" },
-  { scope: ["entity.name.type", "entity.name.class", "support.type", "type"], fg: "a16207" },
-  { scope: ["variable", "identifier"], fg: "1f2933" },
-  { scope: ["constant", "constant.language", "predefined"], fg: "c2410c" },
-  { scope: ["tag", "entity.name.tag"], fg: "be123c" },
-  { scope: ["attribute.name", "entity.other.attribute-name"], fg: "a16207" },
-  { scope: ["attribute.value"], fg: "2f7d32" },
-  { scope: ["delimiter", "punctuation"], fg: "56626f" },
-];
+/** TextMate `tokenColors` → Monaco kuralları. Shiki köprüsü token'ı renge göre bu kuralların kapsam adıyla eşler, bu yüzden aynı kural kümesi kullanılmalı. */
+type TokenColor = { scope?: string | string[]; settings?: { foreground?: string; fontStyle?: string } };
+const norm = (c?: string) => (c ? c.replace("#", "").toLowerCase() : undefined);
+function monacoRules(tokenColors: TokenColor[]) {
+  return tokenColors.flatMap((tc) => {
+    const fg = norm(tc.settings?.foreground);
+    const fontStyle = tc.settings?.fontStyle;
+    if (!fg && !fontStyle) return [];
+    const scopes = Array.isArray(tc.scope) ? tc.scope : tc.scope ? [tc.scope] : [];
+    return scopes.map((token) => ({ token, ...(fg ? { foreground: fg } : {}), ...(fontStyle ? { fontStyle } : {}) }));
+  });
+}
 
 export const THEME_DARK = "ydevdesk-dark";
 export const THEME_LIGHT = "ydevdesk-light";
+
+/** Temanın editör renk geçersiz kılması varsa adına kısa kimlik eklenir (Shiki aynı adlı temayı yeniden yüklemez). */
+export function builtinThemeName(light: boolean): string {
+  const base = light ? THEME_LIGHT : THEME_DARK;
+  const key = getEditorTokenKey();
+  return key ? `${base}~${key}` : base;
+}
+
+/** Dark+/Light+ üstüne temanın `editor.tokens` değerleri (sonradan gelen kural kazanır). */
+function withOverrides(tokenColors: unknown[]): unknown[] {
+  return [...tokenColors, ...overrideTokenColors(getEditorTokenOverrides())];
+}
 
 /** Herhangi bir CSS rengini (#rrggbb) biçimine çevirir; çözülemezse yedek döner. */
 function toHex(css: string, fallback: string): string {
@@ -88,33 +83,36 @@ function chrome() {
   return { bg, fg, accent, border, raised, dim, muted, light: luminance(bg) > 0.5 };
 }
 
-/** Shiki'nin (TextMate) ve Monaco'nun ortak kullandığı sabit palet; `register.ts` kullanır. */
+/**
+ * Shiki (TextMate) temaları: token renkleri VS Code'un Dark+ / Light+ temalarından birebir gelir;
+ * yalnızca editör zemini/yazısı uygulama temasından türetilir.
+ */
 export function ydevdeskShikiThemes() {
-  const mk = (name: string, type: "dark" | "light", pal: PaletteEntry[]) => {
+  const mk = (name: string, type: "dark" | "light", base: { tokenColors: unknown[]; colors?: Record<string, string> }) => {
     const c = chrome();
     return {
       name,
       type,
-      fg: pal.find((p) => p.scope[0] === "variable")!.fg,
+      fg: type === "dark" ? "d4d4d4" : "000000",
       bg: c.bg.slice(1),
-      colors: { "editor.background": c.bg, "editor.foreground": c.fg },
-      tokenColors: pal.map((p) => ({
-        scope: p.scope,
-        settings: { foreground: `#${p.fg}`, ...(p.italic ? { fontStyle: "italic" } : {}) },
-      })),
+      colors: { ...(base.colors ?? {}), "editor.background": c.bg, "editor.foreground": c.fg },
+      tokenColors: base.tokenColors,
     };
   };
-  return [mk(THEME_DARK, "dark", DARK), mk(THEME_LIGHT, "light", LIGHT)];
+  const d = darkPlus as unknown as { tokenColors: unknown[]; colors?: Record<string, string> };
+  const l = lightPlus as unknown as { tokenColors: unknown[]; colors?: Record<string, string> };
+  return [
+    mk(builtinThemeName(false), "dark", { ...d, tokenColors: withOverrides(d.tokenColors) }),
+    mk(builtinThemeName(true), "light", { ...l, tokenColors: withOverrides(l.tokenColors) }),
+  ];
 }
 
-function defineBuiltin(name: string, light: boolean, pal: PaletteEntry[]) {
+function defineBuiltin(name: string, light: boolean, base: { tokenColors: TokenColor[] }) {
   const c = chrome();
   monaco.editor.defineTheme(name, {
     base: light ? "vs" : "vs-dark",
     inherit: true,
-    rules: pal.flatMap((p) =>
-      p.scope.map((token) => ({ token, foreground: p.fg, ...(p.italic ? { fontStyle: "italic" } : {}) })),
-    ),
+    rules: monacoRules(withOverrides(base.tokenColors) as TokenColor[]),
     colors: {
       "editor.background": c.bg,
       "editor.foreground": c.fg,
@@ -140,11 +138,16 @@ function defineBuiltin(name: string, light: boolean, pal: PaletteEntry[]) {
 /** Seçili editör temasını (eklenti teması ya da uygulama temasından türeyen varsayılan) uygular. */
 export function applyEditorTheme() {
   const c = chrome();
-  defineBuiltin(THEME_DARK, false, DARK);
-  defineBuiltin(THEME_LIGHT, true, LIGHT);
+  defineBuiltin(builtinThemeName(false), false, darkPlus as never);
+  defineBuiltin(builtinThemeName(true), true, lightPlus as never);
   const choice = getEditorThemeChoice();
-  const name = choice && isKnownTheme(choice) ? choice : c.light ? THEME_LIGHT : THEME_DARK;
-  monaco.editor.setTheme(name);
+  const name = choice && isKnownTheme(choice) ? choice : builtinThemeName(c.light);
+  try {
+    monaco.editor.setTheme(name);
+  } catch {
+    // Shiki köprüsü henüz bu ada sahip tema yüklemediyse varsayılana düş; yükleme bitince yeniden uygulanır.
+    monaco.editor.setTheme(c.light ? THEME_LIGHT : THEME_DARK);
+  }
 }
 
 let ready = false;

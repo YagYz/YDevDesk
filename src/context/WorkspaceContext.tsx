@@ -5,6 +5,8 @@ import type { InstalledPlugin, Knowledge } from "../types";
 export type WorkspaceActions = {
   /** Yeni terminal paneli açar; hedef grup verilirse o grupta sekme olarak ekler. */
   openTerminal: (opts?: { title?: string; initCmd?: string; kind?: "shell" | "agent" | "server"; groupId?: string }) => void;
+  /** Komutu "Çalıştır" adlı ayrı bir kabuk terminalinde çalıştırır (yoksa yeni sekme açar); ajan oturumlarına dokunmaz. */
+  runInRunTerminal: (cmd: string) => void;
   /** Markdown dosyasını merkez çalışma grubunda yeni sekme olarak açar. */
   openMarkdown: (opts: { path: string; title?: string; agent?: string; groupId?: string; content?: string }) => void;
   /** Kurulu bir harici eklentiyi (plugin) Dockview paneli olarak açar/odaklar. */

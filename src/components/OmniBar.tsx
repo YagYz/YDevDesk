@@ -19,7 +19,7 @@ const MODES: { id: PaletteMode; label: string; icon: LucideIcon; placeholder: st
 
 const MAX_RESULTS = 50;
 
-/** Ctrl+K komut paleti: önek olmadan arama, `>` komut, `+` not, `~` hafıza, `@` açık paneller. */
+/** Ctrl+Shift+P komut paleti: önek olmadan arama, `>` komut, `+` not, `~` hafıza, `@` açık paneller. */
 export function OmniBar({ onClose }: { onClose: () => void }) {
   const { addNote, addKnowledge, hubStatus } = useData();
   const workspace = useWorkspace();

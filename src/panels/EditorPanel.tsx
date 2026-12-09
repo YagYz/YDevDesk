@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { AlertTriangle, FileWarning, GitCompare, Play, Save } from "lucide-react";
+import { AlertTriangle, FileWarning, GitCompare, Play, Save, Wand2 } from "lucide-react";
 import { Modal } from "../components/Modal";
 import { useSettings } from "../context/SettingsContext";
 import { useT } from "../i18n/useT";
 import { useWorkspace } from "../context/WorkspaceContext";
-import { buildRunCommand } from "../lib/editor/runCommand";
+import { buildRunCommand, shellKindFromName, type ShellKind } from "../lib/editor/runCommand";
+import { canFormat, registerPrettier } from "../lib/editor/prettierFormat";
 import { decideExternalChange } from "../lib/editor/externalChange";
 import { registerEditor, registerModelDisposer, requestPanelClose } from "../lib/editor/editorRegistry";
 import { subscribeFileEvents } from "../lib/editor/fileEvents";
@@ -33,7 +34,11 @@ function friendlyReadError(raw: string, t: ReturnType<typeof useT>): string {
 
 export default function EditorPanel({ api: panelApi, params }: IDockviewPanelProps<Params>) {
   const t = useT();
-  const { runInTerminal } = useWorkspace();
+  const { runInRunTerminal } = useWorkspace();
+  const [shellKind, setShellKind] = useState<ShellKind>("posix");
+  useEffect(() => {
+    api.defaultShellName().then((n) => setShellKind(shellKindFromName(n, /windows/i.test(navigator.userAgent)))).catch(() => {});
+  }, []);
   const { settings } = useSettings();
   const disabledExtRef = useRef<string[]>([]);
   disabledExtRef.current = settings.disabled_extensions ?? [];
@@ -152,12 +157,19 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
         ]);
         if (cancelled) return;
         setup.setupMonaco();
+        registerPrettier(setup.monaco);
+        const reg = await import("../lib/extensions/register");
         try {
           // Eklenti dilleri/temaları editör oluşmadan kaydedilsin (hata editörü engellemez)
-          const reg = await import("../lib/extensions/register");
           await reg.syncExtensions(disabledExtRef.current);
         } catch (e) {
           console.warn("Eklentiler yüklenemedi:", e);
+        }
+        try {
+          // VS Code gibi TextMate renklendirmesi: dilin grammar'ı model oluşmadan yüklenir
+          await reg.ensureBuiltinHighlight(setup.detectLanguage(rel));
+        } catch (e) {
+          console.warn("Renklendirme yüklenemedi:", e);
         }
         if (cancelled || !hostRef.current) return;
         const { monaco } = setup;
@@ -184,7 +196,9 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
           scrollBeyondLastLine: false,
           fontSize: 13,
           fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
-          tabSize: 2,
+          tabSize: 4,
+          insertSpaces: true,
+          detectIndentation: false,
           tabCompletion: "on",
           quickSuggestions: { other: true, comments: false, strings: true },
           autoClosingBrackets: "languageDefined",
@@ -366,11 +380,12 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
 
   const btn = "px-3 py-1.5 rounded-lg text-xs border border-[var(--border-glow)] hover:bg-[var(--surface-raised)]";
 
-  const runCmd = buildRunCommand(root, rel, /windows/i.test(navigator.userAgent));
+  const formatSupported = canFormat(rel.endsWith(".json") ? "json" : modelRef.current?.getLanguageId() ?? "");
+  const runCmd = buildRunCommand(root, rel, shellKind);
   const runFile = async () => {
     if (!runCmd) return;
     if (dirtyRef.current) await save();
-    runInTerminal(runCmd);
+    runInRunTerminal(runCmd);
   };
 
   if (phase === "error") {
@@ -389,6 +404,14 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
         <span className="text-[11px] text-[var(--txt-muted)] truncate flex-1" title={`${root}/${rel}`}>
           {rel}
         </span>
+        <button
+          className="p-1 rounded-md text-[var(--txt-muted)] hover:text-[var(--accent)] hover:bg-[var(--surface)] disabled:opacity-30"
+          title={t("editor.format")}
+          disabled={!formatSupported}
+          onClick={() => void editorRef.current?.getAction("editor.action.formatDocument")?.run()}
+        >
+          <Wand2 className="w-3.5 h-3.5" />
+        </button>
         <button
           className="p-1 rounded-md text-[var(--ok)] hover:bg-[var(--surface)] disabled:opacity-30"
           title={runCmd ? t("editor.run") : t("editor.run.unsupported")}

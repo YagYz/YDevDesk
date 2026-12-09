@@ -134,9 +134,9 @@ export default function Workspace() {
         : undefined;
   }, []);
 
-  const openTerminal = useCallback<WorkspaceActions["openTerminal"]>((opts = {}) => {
+  const createTerminal = useCallback((opts: Parameters<WorkspaceActions["openTerminal"]>[0] = {}): string | undefined => {
     const api = apiRef.current;
-    if (!api) return;
+    if (!api) return undefined;
     const id = newTerminalId();
     api.addPanel({
       id,
@@ -147,7 +147,12 @@ export default function Workspace() {
       position: resolveCenterPosition(api, opts.groupId),
     });
     api.getPanel(id)?.api.setActive();
+    return id;
   }, [resolveCenterPosition]);
+
+  const openTerminal = useCallback<WorkspaceActions["openTerminal"]>((opts) => {
+    createTerminal(opts);
+  }, [createTerminal]);
 
   const openMarkdown = useCallback<WorkspaceActions["openMarkdown"]>((opts) => {
     const api = apiRef.current;
@@ -228,6 +233,21 @@ export default function Workspace() {
       openTerminal({ title: "Terminal", initCmd: cmd });
     }
   }, [openTerminal]);
+
+  // Editördeki ▶ Çalıştır: ajan/sunucu sekmelerine yazmak yerine ayrı bir "Çalıştır" kabuğu kullanılır.
+  const runTerminalRef = useRef<string | null>(null);
+  const runInRunTerminal = useCallback((cmd: string) => {
+    const api = apiRef.current;
+    if (!api) return;
+    let id = runTerminalRef.current;
+    if (id && api.getPanel(id)) {
+      api.getPanel(id)?.api.setActive();
+    } else {
+      id = createTerminal({ title: "Çalıştır", kind: "shell" }) ?? null;
+      runTerminalRef.current = id;
+    }
+    if (id) terminalManager.queueCommand(id, cmd);
+  }, [createTerminal]);
 
   const toggleModule = useCallback((id: string) => {
     const api = apiRef.current;
@@ -342,10 +362,10 @@ export default function Workspace() {
     [syncOpen],
   );
 
-  // Ctrl/Cmd+K: komut paleti, Ctrl/Cmd+Shift+T: son kapanan paneli geri aç, Ctrl+Tab: terminal/oturum/doküman geçişi
+  // Ctrl/Cmd+Shift+P: komut paleti (Ctrl+K editörün kısa yol zincirleri için serbest: Ctrl+K Ctrl+C/U yorum satırı), Ctrl/Cmd+Shift+T: son kapanan paneli geri aç, Ctrl+Tab: terminal/oturum/doküman geçişi
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "k") {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "p") {
         e.preventDefault();
         e.stopPropagation();
         setShowOmni((v) => !v);
@@ -441,6 +461,7 @@ export default function Workspace() {
       openMarkdown,
       openPlugin,
       runInTerminal,
+      runInRunTerminal,
       toggleModule,
       isModuleOpen: (id) => openIds.has(id),
       resetLayout,
@@ -467,7 +488,7 @@ export default function Workspace() {
       openReleaseNotes: () => setManualNotes(true),
       openFile,
     }),
-    [openTerminal, openMarkdown, openFile, openPlugin, runInTerminal, toggleModule, openIds, resetLayout, workspaces, saveCurrentWorkspace, loadSavedWorkspace, deleteSavedWorkspace, syncOpen],
+    [openTerminal, openMarkdown, openFile, openPlugin, runInTerminal, runInRunTerminal, toggleModule, openIds, resetLayout, workspaces, saveCurrentWorkspace, loadSavedWorkspace, deleteSavedWorkspace, syncOpen],
   );
 
   useEditorBridge(() => apiRef.current, actions);

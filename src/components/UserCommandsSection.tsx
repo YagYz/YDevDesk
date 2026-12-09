@@ -52,7 +52,7 @@ export function UserCommandsSection() {
         </div>
       </div>
       <p className="text-[10px] text-[var(--txt-dim)]">
-        <code className="font-mono">~/.config/ydevdesk/commands/*.json</code> içine bir komut nesnesi ya da dizisi bırak; Ctrl+K paletinde görünür (palet her açılışta okur).
+        <code className="font-mono">~/.config/ydevdesk/commands/*.json</code> içine bir komut nesnesi ya da dizisi bırak; Ctrl+Shift+P paletinde görünür (palet her açılışta okur).
       </p>
       <pre className="text-[10px] font-mono rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2 overflow-x-auto select-text">{`{
   "title": "Deploy",

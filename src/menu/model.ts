@@ -18,7 +18,7 @@ export type MenuItem = {
   order?: number;
   /** Tarayıcının/editörün kendi işlediği düzenleme komutu; genel kısayol dinleyicisi bunu yakalamaz. */
   native?: NativeRole;
-  /** Kısayol yalnızca gösterilir; genel dinleyici yakalamaz (Ctrl+K, editörün kendi Bul/Değiştir'i, işletim sistemi kısayolları). */
+  /** Kısayol yalnızca gösterilir; genel dinleyici yakalamaz (Ctrl+Shift+P, editörün kendi Bul/Değiştir'i, işletim sistemi kısayolları). */
   displayOnly?: boolean;
 };
 

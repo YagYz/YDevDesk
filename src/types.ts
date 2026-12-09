@@ -257,6 +257,8 @@ export type ThemeManifest = {
   builtin: boolean;
   /** Klasör temasında `themes/` altındaki klasör adı (id'den farklı olabilir). */
   dir?: string | null;
+  /** Editör sözdizimi renkleri: varsayılan VS Code Dark+/Light+; buradaki anahtarlar (string, comment, keyword, function, type, variable, number …) üzerine yazar. */
+  editor?: { tokens?: Record<string, string> } | null;
   vars: Record<string, string>;
   terminal?: Record<string, string> | null;
   background?: ThemeBackground | null;
