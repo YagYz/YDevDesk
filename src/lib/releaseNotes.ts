@@ -13,6 +13,19 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "1.6.1",
+    title: "Windows'ta sihirbazsız güncelleme, tema düzeltmeleri, Çalıştır ve sürükle-bırak",
+    link: `${SITE_URL}/docs#themes`,
+    items: [
+      "Windows: \"Güncelle\" artık kurulum sihirbazı açmadan arka planda günceller ve uygulamayı kendiliğinden yeniden açar (macOS ve Linux gibi).",
+      "Temalar: klasör adı tema kimliğinden farklı olsa da görsel yüklenir; eski temanın renkleri yeni temaya karışmaz; görselli temada panel opaklığı yazılmamışsa görsel görünür kalır. Ayarlar → Temalar'da \"Gözat\" ile görseli klasörden seçebilirsin.",
+      "Açılır menüler (Ayarlar vb.) artık temanın renginde; Linux'ta beyaz kalmıyor.",
+      "Editör araç çubuğunda ▶ Çalıştır: dosyayı kaydeder ve uzantısına göre terminalde çalıştırır.",
+      "Dışarıdan dosya ya da klasörü pencereye sürükleyip bırakınca yeni sekmede açılır ve Explorer o klasöre geçer.",
+      "Yeni kurulumda Explorer hazır gelir. Bilgi Ağı panelinde çok etiket artık listeyi kaplamaz (ilk 8 + \"+N\").",
+    ],
+  },
+  {
     version: "1.6.0",
     title: "Kod editörü, menü çubuğu, dil seçimi ve editör eklentileri",
     link: `${SITE_URL}/docs#editor`,

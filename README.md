@@ -39,7 +39,7 @@ curl -fsSL https://raw.githubusercontent.com/YagYz/YDevDesk/main/install.sh | ba
 | **Debian / Ubuntu** | `.deb` paketi | [Son sürümden](https://github.com/YagYz/YDevDesk/releases/latest) `*_amd64.deb` dosyasını indirip `sudo apt install ./ydevdesk_*_amd64.deb` |
 | **Linux (Genel)** | AppImage | `chmod +x ydevdesk_*.AppImage && WEBKIT_DISABLE_DMABUF_RENDERER=1 ./ydevdesk_*.AppImage` |
 | **macOS (Apple Silicon / Intel)** | `.dmg` | Uygulamayı `/Applications` içine taşıyıp ilk açılışta `xattr -cr /Applications/ydevdesk.app` çalıştırın |
-| **Windows (10 / 11)** | NSIS Kurulum Sihirbazı (`.exe` / `.msi`) | [Son sürümden](https://github.com/YagYz/YDevDesk/releases/latest) `*-setup.exe` dosyasını kurun |
+| **Windows (10 / 11)** | NSIS Kurulum Sihirbazı (`.exe` / `.msi`) | [Son sürümden](https://github.com/YagYz/YDevDesk/releases/latest) `*-setup.exe` dosyasını kurun (sonraki güncellemeler uygulama içinden sihirbazsız yapılır) |
 
 ---
 
