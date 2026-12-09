@@ -21,6 +21,7 @@
   "editor.explorer.permanentBodyDir": "\"{name}\" and everything inside it will be permanently deleted.",
   "editor.explorer.permanentWarn": "This cannot be undone and it will not go to the trash.",
   "editor.explorer.deletePermanentConfirm": "Delete Permanently",
+  "editor.format": "Format (Prettier, Shift+Alt+F)",
   "editor.run": "Run (in terminal)",
   "editor.run.unsupported": "No run command for this file type",
   "editor.save": "Save",
