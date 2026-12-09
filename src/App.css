@@ -27,6 +27,23 @@ html {
   background: var(--bg-base);
 }
 
+/* Açılır menüler: Linux'ta (WebKitGTK) yerel popup beyaz kalıyordu; tema renkleriyle boyanır.
+   Şeffaflık türevi değil ham (opak) renkler kullanılır. */
+select {
+  background-color: var(--surface-raised-base);
+  color: var(--txt-main);
+}
+select option,
+select optgroup {
+  background-color: var(--surface-raised-base);
+  color: var(--txt-main);
+}
+select option:checked,
+select option:hover {
+  background-color: var(--border-glow);
+  color: var(--txt-main);
+}
+
 html,
 body,
 #root {
