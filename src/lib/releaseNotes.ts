@@ -13,6 +13,17 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "1.6.2",
+    title: "VS Code renkleri, Prettier, yeni kısayollar ve Çalıştır düzeltmeleri",
+    link: `${SITE_URL}/docs#editor`,
+    items: [
+      "Editör renklendirmesi artık VS Code Dark+ / Light+ ile birebir (TextMate gramerleri): string, fonksiyon, tip, değişken, JSX etiketi ayrı renklerde. Temalar theme.json içindeki editor.tokens ile istediği rengi değiştirebilir.",
+      "Prettier gömülü: araç çubuğundaki sihirbaz düğmesi ya da Shift+Alt+F dosyayı biçimlendirir (JS, TS, JSON, CSS, HTML, Markdown, YAML). Girinti varsayılanı 4 boşluk.",
+      "Yorum satırı: Ctrl+K Ctrl+C yorum yapar, Ctrl+K Ctrl+U kaldırır. Komut paleti Ctrl+Shift+P'ye taşındı.",
+      "▶ Çalıştır artık ajan sekmesine yazmaz: ayrı bir \"Çalıştır\" terminali açar ve yeniden kullanır. Windows'ta PowerShell 5.1, pwsh ve cmd için ayrı komut üretilir (\"&&\" hatası giderildi).",
+    ],
+  },
+  {
     version: "1.6.1",
     title: "Windows'ta sihirbazsız güncelleme, tema düzeltmeleri, Çalıştır ve sürükle-bırak",
     link: `${SITE_URL}/docs#themes`,
