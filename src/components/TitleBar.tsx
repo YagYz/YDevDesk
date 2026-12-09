@@ -101,13 +101,13 @@ export function TitleBar({ onSettings }: { onSettings: () => void }) {
       <button
         type="button"
         onClick={ws.openOmniBar}
-        title="Komut paleti (Ctrl+K)"
+        title="Komut paleti (Ctrl+Shift+P)"
         className="justify-self-center flex items-center gap-2 px-3 h-7 w-[320px] max-w-[34vw] min-w-[160px] rounded-lg border border-[var(--border)] bg-[var(--bg)]/80 hover:border-[var(--accent)]/50 text-[11px] text-[var(--txt-dim)] hover:text-[var(--txt-main)] transition-colors cursor-pointer"
       >
         <Search className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
         <span className="truncate">Komut çalıştır veya ara…</span>
         <kbd className="ml-auto px-1.5 py-0.5 rounded bg-[var(--surface-raised)] border border-[var(--border)] text-[10px] font-mono text-[var(--txt-muted)] shrink-0">
-          Ctrl+K
+          Ctrl+Shift+P
         </kbd>
       </button>
 

@@ -13,7 +13,7 @@ export default function NotesPanel() {
       <PanelBody>
         <div className="text-center text-xs text-[var(--txt-dim)] py-6">
           <StickyNote className="w-5 h-5 mx-auto mb-1.5" />
-          Not yok. Ctrl+K ile ekle.
+          Not yok. Ctrl+Shift+P ile ekle.
         </div>
       </PanelBody>
     );

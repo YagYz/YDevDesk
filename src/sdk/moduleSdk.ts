@@ -8,7 +8,7 @@ import type { Connection, ConnectionType } from "../types";
 
 export { useVisibilityPoll } from "../lib/useVisibilityPoll";
 
-/** Komut paletinde (Ctrl+K) görünen girdi; modüller `manifest.commands` ile üretir. */
+/** Komut paletinde (Ctrl+Shift+P) görünen girdi; modüller `manifest.commands` ile üretir. */
 export type ModuleCommand = {
   id: string;
   title: string;

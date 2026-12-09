@@ -342,10 +342,10 @@ export default function Workspace() {
     [syncOpen],
   );
 
-  // Ctrl/Cmd+K: komut paleti, Ctrl/Cmd+Shift+T: son kapanan paneli geri aç, Ctrl+Tab: terminal/oturum/doküman geçişi
+  // Ctrl/Cmd+Shift+P: komut paleti (Ctrl+K editörün kısa yol zincirleri için serbest: Ctrl+K Ctrl+C/U yorum satırı), Ctrl/Cmd+Shift+T: son kapanan paneli geri aç, Ctrl+Tab: terminal/oturum/doküman geçişi
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "k") {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "p") {
         e.preventDefault();
         e.stopPropagation();
         setShowOmni((v) => !v);

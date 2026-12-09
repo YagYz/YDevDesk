@@ -106,7 +106,7 @@ export function buildMenuGroups(ctx: MenuBuildContext): MenuGroup[] {
               : ctx.workspaces.map((w) => ({ id: `view.workspace:${w.id}`, label: w.name, command: `view.workspace:${w.id}` })),
         },
         sep(),
-        item("view.palette", "menu.view.palette", "CmdOrCtrl+K", { displayOnly: true }),
+        item("view.palette", "menu.view.palette", "CmdOrCtrl+Shift+P", { displayOnly: true }),
         item("view.resetLayout", "menu.view.resetLayout"),
         item("view.fullscreen", "menu.view.fullscreen", isMac ? "Ctrl+Cmd+F" : "F11"),
       ],

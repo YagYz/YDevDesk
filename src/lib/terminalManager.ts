@@ -215,7 +215,7 @@ class TerminalManager {
         }
         if (
           ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "t") ||
-          ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "k")
+          ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "p")
         ) {
           return false;
         }
