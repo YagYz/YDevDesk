@@ -2,6 +2,7 @@ import { createHighlighterCore, type HighlighterCore } from "shiki/core";
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
 import { shikiToMonaco } from "@shikijs/monaco";
 import { applyEditorTheme, detectLanguage, monaco, setupMonaco, ydevdeskShikiThemes } from "../editor/monacoSetup";
+import { subscribeEditorTokens } from "../editor/editorTokens";
 import { registerKnownThemes } from "../editor/themeChoice";
 import { api } from "../tauri";
 import type { ExtensionInfo } from "../../types";
@@ -269,3 +270,19 @@ export async function ensureBuiltinHighlight(langId: string): Promise<void> {
     console.warn(`Renklendirme grammar'ı yüklenemedi (${langId}):`, e);
   }
 }
+
+/** Tema değişince editör renk geçersiz kılmaları değişebilir: yeni adlı Shiki temasını yükleyip Monaco'ya bağlar. */
+async function syncEditorThemeVariant(): Promise<void> {
+  try {
+    if (highlighter) {
+      for (const t of ydevdeskShikiThemes()) {
+        if (!highlighter.getLoadedThemes().includes(t.name)) await highlighter.loadTheme(t as never);
+      }
+      rewire(highlighter);
+    }
+    applyEditorTheme();
+  } catch (e) {
+    console.warn("Editör teması güncellenemedi:", e);
+  }
+}
+subscribeEditorTokens(() => void syncEditorThemeVariant());

@@ -1,4 +1,5 @@
 import { api } from "./tauri";
+import { setEditorTokenOverrides } from "./editor/editorTokens";
 import { DEFAULT_TERMINAL_COLORS, terminalManager } from "./terminalManager";
 import type { ThemeBackground, ThemeManifest, ThemeOverrides } from "../types";
 
@@ -137,6 +138,7 @@ export function applyTheme(theme: ThemeManifest | undefined, overrides?: ThemeOv
   for (const prop of appliedVars) if (!next.has(prop)) root.style.removeProperty(prop);
   appliedVars = next;
   root.style.colorScheme = isLightColor(theme.vars["--bg"] ?? getComputedStyle(root).getPropertyValue("--bg-base")) ? "light" : "dark";
+  setEditorTokenOverrides(theme.editor?.tokens);
   const eff = resolveEffective(theme, overrides);
   root.style.setProperty("--surface-opacity", String(eff.surfaceOpacity));
 

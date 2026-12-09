@@ -34,6 +34,13 @@ pub struct TerminalOptions {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct ThemeEditor {
+    /// Sözdizimi renk geçersiz kılmaları: `string`, `comment`, `keyword`, `function`, `type` … → `#rrggbb`.
+    #[serde(default)]
+    pub tokens: Option<HashMap<String, String>>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct ThemeManifest {
     pub id: String,
     pub name: String,
@@ -55,6 +62,8 @@ pub struct ThemeManifest {
     pub opacity: Option<ThemeOpacity>,
     #[serde(default)]
     pub terminal_options: Option<TerminalOptions>,
+    #[serde(default)]
+    pub editor: Option<ThemeEditor>,
 }
 
 fn themes_root_dir() -> PathBuf {

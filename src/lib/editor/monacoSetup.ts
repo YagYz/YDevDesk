@@ -7,6 +7,7 @@ import TsWorker from "monaco-editor/language/typescript/ts.worker?worker";
 import darkPlus from "@shikijs/themes/dark-plus";
 import lightPlus from "@shikijs/themes/light-plus";
 import { emmetCSS, emmetHTML } from "emmet-monaco-es";
+import { getEditorTokenKey, getEditorTokenOverrides, overrideTokenColors } from "./editorTokens.ts";
 import { getEditorThemeChoice, isKnownTheme, subscribeEditorTheme } from "./themeChoice.ts";
 
 export { monaco };
@@ -26,6 +27,18 @@ function monacoRules(tokenColors: TokenColor[]) {
 
 export const THEME_DARK = "ydevdesk-dark";
 export const THEME_LIGHT = "ydevdesk-light";
+
+/** Temanın editör renk geçersiz kılması varsa adına kısa kimlik eklenir (Shiki aynı adlı temayı yeniden yüklemez). */
+export function builtinThemeName(light: boolean): string {
+  const base = light ? THEME_LIGHT : THEME_DARK;
+  const key = getEditorTokenKey();
+  return key ? `${base}~${key}` : base;
+}
+
+/** Dark+/Light+ üstüne temanın `editor.tokens` değerleri (sonradan gelen kural kazanır). */
+function withOverrides(tokenColors: unknown[]): unknown[] {
+  return [...tokenColors, ...overrideTokenColors(getEditorTokenOverrides())];
+}
 
 /** Herhangi bir CSS rengini (#rrggbb) biçimine çevirir; çözülemezse yedek döner. */
 function toHex(css: string, fallback: string): string {
@@ -86,7 +99,12 @@ export function ydevdeskShikiThemes() {
       tokenColors: base.tokenColors,
     };
   };
-  return [mk(THEME_DARK, "dark", darkPlus as never), mk(THEME_LIGHT, "light", lightPlus as never)];
+  const d = darkPlus as unknown as { tokenColors: unknown[]; colors?: Record<string, string> };
+  const l = lightPlus as unknown as { tokenColors: unknown[]; colors?: Record<string, string> };
+  return [
+    mk(builtinThemeName(false), "dark", { ...d, tokenColors: withOverrides(d.tokenColors) }),
+    mk(builtinThemeName(true), "light", { ...l, tokenColors: withOverrides(l.tokenColors) }),
+  ];
 }
 
 function defineBuiltin(name: string, light: boolean, base: { tokenColors: TokenColor[] }) {
@@ -94,7 +112,7 @@ function defineBuiltin(name: string, light: boolean, base: { tokenColors: TokenC
   monaco.editor.defineTheme(name, {
     base: light ? "vs" : "vs-dark",
     inherit: true,
-    rules: monacoRules(base.tokenColors),
+    rules: monacoRules(withOverrides(base.tokenColors) as TokenColor[]),
     colors: {
       "editor.background": c.bg,
       "editor.foreground": c.fg,
@@ -120,11 +138,16 @@ function defineBuiltin(name: string, light: boolean, base: { tokenColors: TokenC
 /** Seçili editör temasını (eklenti teması ya da uygulama temasından türeyen varsayılan) uygular. */
 export function applyEditorTheme() {
   const c = chrome();
-  defineBuiltin(THEME_DARK, false, darkPlus as never);
-  defineBuiltin(THEME_LIGHT, true, lightPlus as never);
+  defineBuiltin(builtinThemeName(false), false, darkPlus as never);
+  defineBuiltin(builtinThemeName(true), true, lightPlus as never);
   const choice = getEditorThemeChoice();
-  const name = choice && isKnownTheme(choice) ? choice : c.light ? THEME_LIGHT : THEME_DARK;
-  monaco.editor.setTheme(name);
+  const name = choice && isKnownTheme(choice) ? choice : builtinThemeName(c.light);
+  try {
+    monaco.editor.setTheme(name);
+  } catch {
+    // Shiki köprüsü henüz bu ada sahip tema yüklemediyse varsayılana düş; yükleme bitince yeniden uygulanır.
+    monaco.editor.setTheme(c.light ? THEME_LIGHT : THEME_DARK);
+  }
 }
 
 let ready = false;
