@@ -2,6 +2,16 @@
 
 type Runner = (f: string, ctx: { win: boolean }) => string;
 
+/**
+ * Derle-sonra-çalıştır zinciri. Windows PowerShell 5.1 `&&` bilmez ("not a valid statement separator"),
+ * bu yüzden Windows'ta `;` + `$?` kontrolü kullanılır (PowerShell 5.1 ve pwsh'ta çalışır).
+ */
+function compileRun(compile: string, run: string, win: boolean): string {
+  return win ? `${compile}; if ($?) { ${run} }` : `${compile} && ${run}`;
+}
+const exe = (win: boolean) => (win ? ".\\ydd-run.exe" : "/tmp/ydd-run");
+const out = (win: boolean) => (win ? "ydd-run.exe" : "/tmp/ydd-run");
+
 const RUNNERS: Record<string, Runner> = {
   py: (f, { win }) => `${win ? "python" : "python3"} ${f}`,
   js: (f) => `node ${f}`,
@@ -11,20 +21,20 @@ const RUNNERS: Record<string, Runner> = {
   sh: (f) => `bash ${f}`,
   bash: (f) => `bash ${f}`,
   zsh: (f) => `zsh ${f}`,
-  ps1: (f) => `pwsh -File ${f}`,
+  ps1: (f, { win }) => (win ? `powershell -ExecutionPolicy Bypass -File ${f}` : `pwsh -File ${f}`),
   rb: (f) => `ruby ${f}`,
   php: (f) => `php ${f}`,
   pl: (f) => `perl ${f}`,
   lua: (f) => `lua ${f}`,
   go: (f) => `go run ${f}`,
   java: (f) => `java ${f}`,
-  kt: (f) => `kotlinc ${f} -include-runtime -d /tmp/ydd-run.jar && java -jar /tmp/ydd-run.jar`,
+  kt: (f, { win }) => compileRun(`kotlinc ${f} -include-runtime -d ydd-run.jar`, "java -jar ydd-run.jar", win),
   swift: (f) => `swift ${f}`,
   dart: (f) => `dart run ${f}`,
   r: (f) => `Rscript ${f}`,
-  c: (f, { win }) => (win ? `gcc ${f} -o ydd-run.exe && .\\ydd-run.exe` : `gcc ${f} -o /tmp/ydd-run && /tmp/ydd-run`),
-  cpp: (f, { win }) => (win ? `g++ ${f} -o ydd-run.exe && .\\ydd-run.exe` : `g++ ${f} -o /tmp/ydd-run && /tmp/ydd-run`),
-  rs: (f, { win }) => (win ? `rustc ${f} -o ydd-run.exe && .\\ydd-run.exe` : `rustc ${f} -o /tmp/ydd-run && /tmp/ydd-run`),
+  c: (f, { win }) => compileRun(`gcc ${f} -o ${out(win)}`, exe(win), win),
+  cpp: (f, { win }) => compileRun(`g++ ${f} -o ${out(win)}`, exe(win), win),
+  rs: (f, { win }) => compileRun(`rustc ${f} -o ${out(win)}`, exe(win), win),
 };
 
 export function canRun(fileName: string): boolean {

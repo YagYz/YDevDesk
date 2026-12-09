@@ -13,6 +13,13 @@ test("windows", () => {
   assert.equal(buildRunCommand("C:\\p", "a.py", true), 'cd "C:\\p"; python "a.py"');
 });
 
+test("windows: PowerShell 5.1 && bilmez, zincir ; + $? ile kurulur", () => {
+  const c = buildRunCommand("C:\\p", "m.c", true)!;
+  assert.ok(!c.includes("&&"));
+  assert.equal(c, 'cd "C:\\p"; gcc "m.c" -o ydd-run.exe; if ($?) { .\\ydd-run.exe }');
+  for (const f of ["a.cpp", "a.rs", "a.kt", "a.py", "a.go"]) assert.ok(!buildRunCommand("C:\\p", f, true)!.includes("&&"), f);
+});
+
 test("tırnak kaçışı ve bilinmeyen uzantı", () => {
   assert.equal(shellQuote("it's", false), `'it'\\''s'`);
   assert.equal(buildRunCommand("/p", "a.txt"), null);
