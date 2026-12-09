@@ -90,6 +90,15 @@ fn find_in_windows_dirs<'a>(dirs: impl Iterator<Item = &'a str>, name: &str) -> 
     None
 }
 
+/// Varsayılan kabuğun küçük harfli, `.exe`siz adı (`pwsh`, `powershell`, `cmd`, `zsh`, `bash` …).
+/// Önyüz, çalıştırma komutunu kabuğun söz dizimine göre üretmek için kullanır.
+#[tauri::command]
+pub fn default_shell_name() -> String {
+    let shell = default_shell();
+    let base = shell.rsplit(['/', '\\']).next().unwrap_or(&shell).to_ascii_lowercase();
+    base.strip_suffix(".exe").unwrap_or(&base).to_string()
+}
+
 /// Returns the default interactive shell for the current OS.
 pub fn default_shell() -> String {
     #[cfg(target_os = "windows")]

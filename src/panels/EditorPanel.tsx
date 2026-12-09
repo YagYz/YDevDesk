@@ -5,7 +5,7 @@ import { Modal } from "../components/Modal";
 import { useSettings } from "../context/SettingsContext";
 import { useT } from "../i18n/useT";
 import { useWorkspace } from "../context/WorkspaceContext";
-import { buildRunCommand } from "../lib/editor/runCommand";
+import { buildRunCommand, shellKindFromName, type ShellKind } from "../lib/editor/runCommand";
 import { canFormat, registerPrettier } from "../lib/editor/prettierFormat";
 import { decideExternalChange } from "../lib/editor/externalChange";
 import { registerEditor, registerModelDisposer, requestPanelClose } from "../lib/editor/editorRegistry";
@@ -34,7 +34,11 @@ function friendlyReadError(raw: string, t: ReturnType<typeof useT>): string {
 
 export default function EditorPanel({ api: panelApi, params }: IDockviewPanelProps<Params>) {
   const t = useT();
-  const { runInTerminal } = useWorkspace();
+  const { runInRunTerminal } = useWorkspace();
+  const [shellKind, setShellKind] = useState<ShellKind>("posix");
+  useEffect(() => {
+    api.defaultShellName().then((n) => setShellKind(shellKindFromName(n, /windows/i.test(navigator.userAgent)))).catch(() => {});
+  }, []);
   const { settings } = useSettings();
   const disabledExtRef = useRef<string[]>([]);
   disabledExtRef.current = settings.disabled_extensions ?? [];
@@ -377,11 +381,11 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
   const btn = "px-3 py-1.5 rounded-lg text-xs border border-[var(--border-glow)] hover:bg-[var(--surface-raised)]";
 
   const formatSupported = canFormat(rel.endsWith(".json") ? "json" : modelRef.current?.getLanguageId() ?? "");
-  const runCmd = buildRunCommand(root, rel, /windows/i.test(navigator.userAgent));
+  const runCmd = buildRunCommand(root, rel, shellKind);
   const runFile = async () => {
     if (!runCmd) return;
     if (dirtyRef.current) await save();
-    runInTerminal(runCmd);
+    runInRunTerminal(runCmd);
   };
 
   if (phase === "error") {

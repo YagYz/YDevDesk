@@ -48,6 +48,10 @@ type Entry = {
   unlisten: UnlistenFn[];
   opened: boolean;
   scrollTimer?: number;
+  /** Kabuk ilk çıktıyı verdi (hazır). */
+  ready?: boolean;
+  /** Hazır olunca yazılacak komutlar (ilk çıktıdan sonra kısa gecikmeyle). */
+  pending?: string[];
 };
 
 /**
@@ -200,7 +204,8 @@ class TerminalManager {
     term.loadAddon(unicode);
     term.unicode.activeVersion = "11";
 
-    const entry: Entry = { term, fit, disposed: false, unlisten: [], opened: false };
+    const entry: Entry = { term, fit, disposed: false, unlisten: [], opened: false, pending: this.pendingById.get(id) };
+    this.pendingById.delete(id);
     this.entries.set(id, entry);
 
     term.attachCustomKeyEventHandler((e) => {
@@ -240,6 +245,11 @@ class TerminalManager {
     // Önce dinleyiciler kaydedilir, böylece ilk çıktı kaçmaz.
     const unData = await listen<string>(`pty-data-${id}`, (ev) => {
       if (!entry.disposed) entry.term.write(ev.payload);
+      if (!entry.ready) {
+        entry.ready = true;
+        // Kabuk (özellikle PowerShell) ilk çıktıdan sonra istemi kurar; kısa bekleyip komutları yaz.
+        window.setTimeout(() => this.flushPending(id), 500);
+      }
     });
     const unExit = await listen(`pty-exit-${id}`, () => {
       if (!entry.disposed) entry.term.write("\r\n\x1b[2m[süreç sonlandı]\x1b[0m\r\n");
@@ -277,6 +287,28 @@ class TerminalManager {
 
   focus(id: string): void {
     this.entries.get(id)?.term.focus();
+  }
+
+  private pendingById = new Map<string, string[]>();
+
+  private flushPending(id: string): void {
+    const entry = this.entries.get(id);
+    if (!entry || entry.disposed || !entry.pending?.length) return;
+    const cmds = entry.pending;
+    entry.pending = [];
+    for (const c of cmds) this.write(id, c);
+  }
+
+  /** Terminal henüz başlamadıysa komutu kabuk hazır olunca (ilk çıktı + gecikme) yazar; hazırsa hemen yazar. */
+  queueCommand(id: string, command: string): void {
+    const entry = this.entries.get(id);
+    if (entry?.ready) {
+      this.write(id, command);
+    } else if (entry) {
+      (entry.pending ??= []).push(command);
+    } else {
+      this.pendingById.set(id, [...(this.pendingById.get(id) ?? []), command]);
+    }
   }
 
   write(id: string, command: string): void {
