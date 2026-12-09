@@ -21,6 +21,8 @@
   "editor.explorer.permanentBodyDir": "\"{name}\" klasörü ve içindekilerin tümü kalıcı olarak silinecek.",
   "editor.explorer.permanentWarn": "Bu işlem geri alınamaz; çöp kutusuna taşınmaz.",
   "editor.explorer.deletePermanentConfirm": "Kalıcı Sil",
+  "editor.run": "Çalıştır (terminalde)",
+  "editor.run.unsupported": "Bu dosya türü için çalıştırma komutu yok",
   "editor.save": "Kaydet",
   "editor.loading": "Yükleniyor…",
   "editor.closeDirty.title": "Kaydedilmemiş değişiklikler",

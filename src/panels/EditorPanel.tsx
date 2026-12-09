@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { AlertTriangle, FileWarning, GitCompare, Save } from "lucide-react";
+import { AlertTriangle, FileWarning, GitCompare, Play, Save } from "lucide-react";
 import { Modal } from "../components/Modal";
 import { useSettings } from "../context/SettingsContext";
 import { useT } from "../i18n/useT";
+import { useWorkspace } from "../context/WorkspaceContext";
+import { buildRunCommand } from "../lib/editor/runCommand";
 import { decideExternalChange } from "../lib/editor/externalChange";
 import { registerEditor, registerModelDisposer, requestPanelClose } from "../lib/editor/editorRegistry";
 import { subscribeFileEvents } from "../lib/editor/fileEvents";
@@ -31,6 +33,7 @@ function friendlyReadError(raw: string, t: ReturnType<typeof useT>): string {
 
 export default function EditorPanel({ api: panelApi, params }: IDockviewPanelProps<Params>) {
   const t = useT();
+  const { runInTerminal } = useWorkspace();
   const { settings } = useSettings();
   const disabledExtRef = useRef<string[]>([]);
   disabledExtRef.current = settings.disabled_extensions ?? [];
@@ -363,6 +366,13 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
 
   const btn = "px-3 py-1.5 rounded-lg text-xs border border-[var(--border-glow)] hover:bg-[var(--surface-raised)]";
 
+  const runCmd = buildRunCommand(root, rel, /windows/i.test(navigator.userAgent));
+  const runFile = async () => {
+    if (!runCmd) return;
+    if (dirtyRef.current) await save();
+    runInTerminal(runCmd);
+  };
+
   if (phase === "error") {
     return (
       <div className="h-full flex flex-col items-center justify-center gap-2 px-6 text-center text-[var(--txt-muted)]">
@@ -379,6 +389,14 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
         <span className="text-[11px] text-[var(--txt-muted)] truncate flex-1" title={`${root}/${rel}`}>
           {rel}
         </span>
+        <button
+          className="p-1 rounded-md text-[var(--ok)] hover:bg-[var(--surface)] disabled:opacity-30"
+          title={runCmd ? t("editor.run") : t("editor.run.unsupported")}
+          disabled={!runCmd}
+          onClick={() => void runFile()}
+        >
+          <Play className="w-3.5 h-3.5" />
+        </button>
         <button
           className={`p-1 rounded-md hover:bg-[var(--surface)] ${diffOn ? "text-[var(--accent)]" : "text-[var(--txt-muted)] hover:text-[var(--accent)]"}`}
           title={diffOn ? t("editor.diff.close") : t("editor.diff.open")}

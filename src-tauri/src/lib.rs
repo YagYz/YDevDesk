@@ -98,6 +98,7 @@ pub fn run() {
             fs_editor::read_file,
             fs_editor::write_file,
             fs_editor::stat_file,
+            fs_editor::classify_path,
             fs_editor::create_entry,
             fs_editor::rename_entry,
             fs_editor::delete_entry,

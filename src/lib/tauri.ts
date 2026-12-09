@@ -125,6 +125,7 @@ export const api = {
   readFile: (root: string, rel: string) => invoke<FileContent>("read_file", { root, rel }),
   writeFile: (root: string, rel: string, content: string, expectedMtimeMs?: number) =>
     invoke<number>("write_file", { root, rel, content, expectedMtimeMs: expectedMtimeMs ?? null }),
+  classifyPath: (path: string) => invoke<"file" | "dir" | "none">("classify_path", { path }),
   statFile: (root: string, rel: string) => invoke<number | null>("stat_file", { root, rel }),
   createEntry: (root: string, rel: string, isDir: boolean) => invoke<void>("create_entry", { root, rel, isDir }),
   renameEntry: (root: string, fromRel: string, toRel: string) =>
