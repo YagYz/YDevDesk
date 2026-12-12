@@ -83,16 +83,31 @@ pub fn format_result(id: &str, by_label: &str, summary: &str) -> String {
     format!("[YDevDesk devri {id}] ✔ {by_label} tamamladı: {summary}")
 }
 
-/// Başlangıç komutunun ilk komutunda bypass bayrağı var mı (bypass.ts ile aynı mantık).
+/// Zincirin ilk "gerçek" komutu: baştaki `cd <dizin> &&` / `pushd <dizin> &&` kısımları atlanır
+/// (devam ettirilen oturumlar `cd '/p' && claude --resume X ...` ile başlar). Ayırıcılar `&&`, `||`, `;`, `|`.
+pub fn first_command(init_cmd: &str) -> &str {
+    let mut rest = init_cmd.trim();
+    loop {
+        let found = ["&&", "||", ";", "|"]
+            .iter()
+            .filter_map(|sep| rest.find(sep).map(|i| (i, *sep)))
+            .min_by_key(|(i, _)| *i);
+        let (seg, after) = match found {
+            Some((i, sep)) => (&rest[..i], Some((sep, &rest[i + sep.len()..]))),
+            None => (rest, None),
+        };
+        let word = seg.split_whitespace().next().unwrap_or("").to_ascii_lowercase();
+        match after {
+            Some(("&&", tail)) if word == "cd" || word == "pushd" => rest = tail.trim_start(),
+            _ => return seg,
+        }
+    }
+}
+
+/// Başlangıç komutunun ilk komutunda bypass bayrağı var mı (bypass.ts ile aynı mantık;
+/// baştaki `cd`/`pushd` öneki atlanır).
 pub fn is_bypass_cmd(init_cmd: &str) -> bool {
-    // bypass.ts ile aynı: yalnızca `&&`, `||`, `;`, `|` zincir ayırıcıdır (`2>&1` değil).
-    let end = ["&&", "||", ";", "|"]
-        .iter()
-        .filter_map(|sep| init_cmd.find(sep))
-        .min()
-        .unwrap_or(init_cmd.len());
-    let first = &init_cmd[..end];
-    let args: Vec<&str> = first.split_whitespace().collect();
+    let args: Vec<&str> = first_command(init_cmd).split_whitespace().collect();
     let Some(bin) = args.first() else { return false };
     match *bin {
         "claude" | "agy" => args.contains(&"--dangerously-skip-permissions"),
@@ -198,6 +213,17 @@ mod tests {
         assert!(is_bypass_cmd("codex --yolo"));
         assert!(!is_bypass_cmd("echo x; claude --dangerously-skip-permissions"));
         assert!(is_bypass_cmd("claude 2>&1 --dangerously-skip-permissions"));
+        assert!(is_bypass_cmd("cd '/p' && claude --resume X --dangerously-skip-permissions"));
+        assert!(is_bypass_cmd("pushd C:\\p && codex --yolo"));
+        assert!(!is_bypass_cmd("cd /p && claude --resume X"));
+        assert!(!is_bypass_cmd("cd /p && echo hi && claude --dangerously-skip-permissions"));
+    }
+
+    #[test]
+    fn first_command_skips_cd_prefix() {
+        assert_eq!(first_command("cd '/p' && claude --resume X").trim(), "claude --resume X");
+        assert_eq!(first_command("cd a && pushd b && agy").trim(), "agy");
+        assert_eq!(first_command("claude && cd x").trim(), "claude");
     }
 
     #[test]

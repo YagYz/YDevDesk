@@ -27,17 +27,38 @@ pub struct Activity {
     pub last_input: Instant,
     pub agent: String,
     pub bypass: bool,
+    /// Kullanıcı satırı yarım bıraktı (Enter/Ctrl-C/Ctrl-U gelmedi); yapıştırma karışmasın.
+    pub input_dirty: bool,
 }
 
-/// Boşta: son 2 sn çıktı yok ve son 3 sn kullanıcı girdisi yok.
+/// `write_pty` verisine göre yarım girdi durumunu günceller.
+pub fn update_dirty(prev: bool, data: &str) -> bool {
+    let data = data.replace("\x1b[200~", "").replace("\x1b[201~", "");
+    let mut dirty = prev;
+    for c in data.chars() {
+        match c {
+            '\r' | '\n' | '\x03' | '\x15' => dirty = false,
+            // Kaçış dizileri (ok tuşları vb.) girdiyi değiştirmez; parçanın kalanı atılır.
+            '\x1b' => break,
+            c if c.is_control() => {}
+            _ => dirty = true,
+        }
+    }
+    dirty
+}
+
+/// Boşta: son 2 sn çıktı yok, son 3 sn kullanıcı girdisi yok ve yarım girdi yok.
 pub fn is_idle(a: &Activity, now: Instant) -> bool {
-    now.saturating_duration_since(a.last_output) >= Duration::from_secs(2)
+    !a.input_dirty
+        && now.saturating_duration_since(a.last_output) >= Duration::from_secs(2)
         && now.saturating_duration_since(a.last_input) >= Duration::from_secs(3)
 }
 
 /// Bracketed-paste gövdesi ve 150 ms sonra yazılacak Enter.
 pub fn paste_payload(text: &str) -> (String, String) {
-    (format!("\x1b[200~{}\x1b[201~", text), "\r".to_string())
+    // Kontrol karakterleri (ESC dâhil) atılır: erken `\x1b[201~` yapıştırmayı bitirip komut enjekte edemesin.
+    let clean: String = text.chars().filter(|c| *c == '\n' || *c == '\t' || !c.is_control()).collect();
+    (format!("\x1b[200~{}\x1b[201~", clean), "\r".to_string())
 }
 
 /// Metni oturuma bracketed-paste ile yazar, 150 ms sonra Enter gönderir.
@@ -46,9 +67,15 @@ pub fn deliver(state: &TerminalState, session: &str, text: &str) -> Result<(), S
     let (body, enter) = paste_payload(text);
     write_raw(&state.sessions, session, &body)?;
     let sessions = state.sessions.clone();
+    let activity = state.activity.clone();
     let session = session.to_string();
     thread::spawn(move || {
         thread::sleep(Duration::from_millis(150));
+        // Oturum bu sürede kapandıysa (ya da id yeniden kullanıldıysa) Enter gönderme.
+        let alive = activity.lock().map(|a| a.contains_key(&session)).unwrap_or(false);
+        if !alive {
+            return;
+        }
         let _ = write_raw(&sessions, &session, &enter);
     });
     Ok(())
@@ -64,7 +91,7 @@ fn write_raw(sessions: &Mutex<HashMap<String, PtySession>>, id: &str, data: &str
 /// `init_cmd`'nin ilk sözcüğünün taban adından ajan adı; tanınmazsa `shell`.
 fn agent_name(init_cmd: Option<&str>) -> &'static str {
     init_cmd
-        .and_then(|c| c.split_whitespace().next())
+        .and_then(|c| crate::handoff::core::first_command(c).split_whitespace().next())
         .and_then(|first| std::path::Path::new(first).file_name())
         .and_then(|n| n.to_str())
         .map(|n| match n {
@@ -205,6 +232,7 @@ pub fn start_pty(app: AppHandle, state: State<'_, TerminalState>, session_id: St
                 last_input: now,
                 agent: agent_name(init_cmd.as_deref()).to_string(),
                 bypass: init_cmd.as_deref().map(crate::handoff::core::is_bypass_cmd).unwrap_or(false),
+                input_dirty: false,
             },
         );
     }
@@ -268,6 +296,7 @@ pub fn write_pty(state: State<'_, TerminalState>, session_id: String, data: Stri
     if let Ok(mut act) = state.activity.lock() {
         if let Some(a) = act.get_mut(&session_id) {
             a.last_input = Instant::now();
+            a.input_dirty = update_dirty(a.input_dirty, &data);
         }
     }
     let mut sessions = state.sessions.lock().map_err(|e| e.to_string())?;
@@ -363,26 +392,58 @@ mod tests {
     #[test]
     fn idle_after_quiet_period() {
         let now = Instant::now();
-        let a = Activity { last_output: now - Duration::from_secs(3), last_input: now - Duration::from_secs(4), agent: "claude".into(), bypass: false };
+        let a = Activity { last_output: now - Duration::from_secs(3), last_input: now - Duration::from_secs(4), agent: "claude".into(), bypass: false, input_dirty: false };
         assert!(is_idle(&a, now));
     }
 
     #[test]
     fn not_idle_while_output_recent() {
         let now = Instant::now();
-        let a = Activity { last_output: now - Duration::from_secs(1), last_input: now - Duration::from_secs(10), agent: "claude".into(), bypass: false };
+        let a = Activity { last_output: now - Duration::from_secs(1), last_input: now - Duration::from_secs(10), agent: "claude".into(), bypass: false, input_dirty: false };
         assert!(!is_idle(&a, now));
     }
 
     #[test]
     fn not_idle_while_user_typed_recently() {
         let now = Instant::now();
-        let a = Activity { last_output: now - Duration::from_secs(10), last_input: now - Duration::from_secs(1), agent: "claude".into(), bypass: false };
+        let a = Activity { last_output: now - Duration::from_secs(10), last_input: now - Duration::from_secs(1), agent: "claude".into(), bypass: false, input_dirty: false };
         assert!(!is_idle(&a, now));
     }
 
     #[test]
     fn delivery_uses_bracketed_paste() {
         assert_eq!(paste_payload("a\nb"), ("\x1b[200~a\nb\x1b[201~".to_string(), "\r".to_string()));
+    }
+
+    #[test]
+    fn not_idle_while_input_dirty() {
+        let now = Instant::now();
+        let a = Activity { last_output: now - Duration::from_secs(10), last_input: now - Duration::from_secs(10), agent: "claude".into(), bypass: false, input_dirty: true };
+        assert!(!is_idle(&a, now));
+    }
+
+    #[test]
+    fn dirty_tracking() {
+        assert!(update_dirty(false, "ab"));
+        assert!(!update_dirty(true, "ab\r"));
+        assert!(!update_dirty(true, "\x03"));
+        assert!(!update_dirty(true, "\x15"));
+        assert!(update_dirty(true, "\x1b[A"));
+        assert!(!update_dirty(false, "\x1b[A"));
+        assert!(!update_dirty(true, "\x1b[200~x\x1b[201~\r"));
+        assert!(update_dirty(false, "\x1b[200~x\x1b[201~"));
+    }
+
+    #[test]
+    fn paste_strips_control_chars() {
+        let (body, _) = paste_payload("a\x1b[201~rm -rf\x07b\tc\nd");
+        assert_eq!(body, "\x1b[200~a[201~rm -rfb\tc\nd\x1b[201~");
+    }
+
+    #[test]
+    fn agent_name_skips_cd_prefix() {
+        assert_eq!(agent_name(Some("cd '/p' && claude --resume X")), "claude");
+        assert_eq!(agent_name(Some("pushd C:\\p && codex")), "codex");
+        assert_eq!(agent_name(Some("cd /p && ls")), "shell");
     }
 }
