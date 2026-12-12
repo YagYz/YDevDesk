@@ -5,7 +5,7 @@ use std::path::Path;
 pub const MAX_HOPS: u8 = 3;
 
 /// Çalışan bir ajan oturumu.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Peer {
     pub session: String,
     pub agent: String,
@@ -14,7 +14,7 @@ pub struct Peer {
 }
 
 /// Devir hedefi: doğrudan oturum ya da (ajan, repo) çifti.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Target {
     Session(String),
     AgentRepo { agent: Option<String>, repo: String },
@@ -82,10 +82,13 @@ pub fn format_result(id: &str, by_label: &str, summary: &str) -> String {
 
 /// Başlangıç komutunun ilk komutunda bypass bayrağı var mı (bypass.ts ile aynı mantık).
 pub fn is_bypass_cmd(init_cmd: &str) -> bool {
-    let first = init_cmd
-        .split(|c| c == ';' || c == '|' || c == '&')
-        .next()
-        .unwrap_or("");
+    // bypass.ts ile aynı: yalnızca `&&`, `||`, `;`, `|` zincir ayırıcıdır (`2>&1` değil).
+    let end = ["&&", "||", ";", "|"]
+        .iter()
+        .filter_map(|sep| init_cmd.find(sep))
+        .min()
+        .unwrap_or(init_cmd.len());
+    let first = &init_cmd[..end];
     let args: Vec<&str> = first.split_whitespace().collect();
     let Some(bin) = args.first() else { return false };
     match *bin {
@@ -191,6 +194,7 @@ mod tests {
         assert!(!is_bypass_cmd("claude"));
         assert!(is_bypass_cmd("codex --yolo"));
         assert!(!is_bypass_cmd("echo x; claude --dangerously-skip-permissions"));
+        assert!(is_bypass_cmd("claude 2>&1 --dangerously-skip-permissions"));
     }
 
     #[test]
