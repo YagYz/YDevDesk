@@ -1,7 +1,7 @@
 //! Broker'a bağlanan istemci (MCP sürecinde kullanılır).
 use super::proto::{endpoint_path, Endpoint, Request, Response, MAX_LINE_BYTES};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::TcpStream;
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::path::Path;
 use std::time::Duration;
 
@@ -21,9 +21,11 @@ impl Client {
         let raw = std::fs::read_to_string(path)
             .map_err(|e| format!("YDevDesk devir hizmeti bulunamadı: {e}"))?;
         let ep: Endpoint = serde_json::from_str(&raw).map_err(|e| format!("Bağlantı dosyası bozuk: {e}"))?;
-        let stream = TcpStream::connect(("127.0.0.1", ep.port))
+        // Eski/ölü bir bağlantı dosyası MCP başlangıcını geciktirmesin: kısa bağlanma ve hello zaman aşımı.
+        let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, ep.port));
+        let stream = TcpStream::connect_timeout(&addr, Duration::from_millis(500))
             .map_err(|e| format!("YDevDesk devir hizmetine bağlanılamadı: {e}"))?;
-        stream.set_read_timeout(Some(Duration::from_secs(10))).map_err(|e| e.to_string())?;
+        stream.set_read_timeout(Some(Duration::from_secs(2))).map_err(|e| e.to_string())?;
         let writer = stream.try_clone().map_err(|e| e.to_string())?;
         let mut c = Client { reader: BufReader::new(stream), writer, broken: false };
         let hello = Request::Hello {
@@ -34,7 +36,14 @@ impl Client {
         };
         match c.call(&hello)? {
             Response::Err { message } => Err(message),
-            _ => Ok(c),
+            _ => {
+                // El sıkışma bitti: araç çağrıları için normal okuma zaman aşımı.
+                c.reader
+                    .get_ref()
+                    .set_read_timeout(Some(Duration::from_secs(10)))
+                    .map_err(|e| e.to_string())?;
+                Ok(c)
+            }
         }
     }
 

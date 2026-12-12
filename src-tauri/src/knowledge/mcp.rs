@@ -56,6 +56,8 @@ pub struct Ctx {
     pub session: Option<String>,
     /// Test için bağlantı dosyası yolu; `None` ise `handoff::proto::endpoint_path()`.
     pub handoff_path: Option<std::path::PathBuf>,
+    /// Bağlanma en az bir kez denendi (başlangıçta tekrar denenmez).
+    connect_tried: bool,
     /// Broker bağlantısı (hello ile kurulmuş).
     pub handoff: Option<Client>,
 }
@@ -68,6 +70,7 @@ impl Ctx {
             client_agent: None,
             session: std::env::var("YDEVDESK_SESSION").ok().filter(|s| !s.trim().is_empty()),
             handoff_path: None,
+            connect_tried: false,
             handoff: None,
             rt: Runtime {
                 settings: Box::new(settings::load),
@@ -83,6 +86,11 @@ impl Ctx {
             return true;
         }
         let Some(session) = self.session.clone() else { return false };
+        self.connect_tried = true;
+        // Uygulama çalışmıyorsa (eski handoff.json olabilir) hiç bağlanmayı deneme.
+        if !(self.rt.app_alive)() {
+            return false;
+        }
         let path = self.handoff_path.clone().unwrap_or_else(endpoint_path);
         let cwd = std::env::current_dir().unwrap_or_default();
         match Client::connect_at(&path, &session, &self.agent(), &cwd) {
@@ -90,7 +98,18 @@ impl Ctx {
                 self.handoff = Some(c);
                 true
             }
-            Err(_) => false,
+            Err(e) => {
+                // Yalnızca stderr: stdout JSON-RPC kanalıdır.
+                eprintln!("ydevdesk-mcp: devir hizmetine bağlanılamadı: {e}");
+                false
+            }
+        }
+    }
+
+    /// Başlangıçta ağ beklemeden en fazla bir kez dener (`run` ya da `initialize`).
+    fn eager_handoff(&mut self) {
+        if !self.connect_tried {
+            self.ensure_handoff();
         }
     }
 
@@ -416,17 +435,14 @@ fn check_field(label: &str, v: &str, max: usize, multiline: bool) -> Result<(), 
 }
 
 fn peer_line(p: &crate::handoff::core::Peer) -> String {
-    let repo = p
-        .repo
-        .as_deref()
-        .and_then(|r| std::path::Path::new(r).file_name())
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "-".into());
+    // Tam repo yolu gösterilir: `agent_handoff repo=` için aynen kullanılabilsin.
+    let repo = p.repo.as_deref().unwrap_or("-");
     format!(
-        "{} · {} · {} · {}{}",
+        "{}{} · {} · {} · {}{}",
         clean_for_output(&p.session, 80, false),
+        if p.is_self { " (sen)" } else { "" },
         clean_for_output(&p.agent, 32, false),
-        clean_for_output(&repo, 100, false),
+        clean_for_output(repo, 300, false),
         if p.idle { "boşta" } else { "çalışıyor" },
         if p.bypass { " · bypass" } else { "" }
     )
@@ -472,7 +488,15 @@ fn call_handoff_tool(ctx: &mut Ctx, name: &str, args: &Value) -> (String, bool) 
             if let Err(m) = checks {
                 return (m, true);
             }
-            let agent = str_arg(args, "agent").filter(|a| !a.trim().is_empty()).map(str::to_string);
+            let agent = str_arg(args, "agent").map(|a| a.trim().to_lowercase()).filter(|a| !a.is_empty());
+            if let Some(a) = &agent {
+                if !matches!(a.as_str(), "claude" | "agy" | "codex") {
+                    return ("agent claude, agy veya codex olmalı".into(), true);
+                }
+            }
+            if let Err(m) = check_field("to", &get("to"), 80, false).and_then(|_| check_field("repo", &get("repo"), 500, false)) {
+                return (m, true);
+            }
             if name == "agent_open_session" {
                 let repo = get("repo");
                 if repo.trim().is_empty() {
@@ -542,7 +566,7 @@ pub fn handle(line: &str, ctx: &mut Ctx) -> Option<String> {
             }
             // Hello'yu hemen gönder: broker, ajanın bu terminalde canlı olduğunu bilmeli.
             // Uygulama kapalıysa sessizce geç; araç çağrısında yeniden denenir.
-            ctx.ensure_handoff();
+            ctx.eager_handoff();
             ok(
                 &id,
                 json!({
@@ -569,7 +593,7 @@ pub fn handle(line: &str, ctx: &mut Ctx) -> Option<String> {
 pub fn run(mut stdin: impl BufRead, mut stdout: impl Write, mut ctx: Ctx) -> i32 {
     // Ajan adı ortamdan biliniyorsa hemen bağlan; bilinmiyorsa `initialize` (clientInfo) sonrası bağlanılır.
     if ctx.session.is_some() && ctx.agent() != "unknown" {
-        ctx.ensure_handoff();
+        ctx.eager_handoff();
     }
     loop {
         let mut buf: Vec<u8> = Vec::new();
@@ -628,6 +652,7 @@ mod tests {
             client_agent: None,
             session: None,
             handoff_path: None,
+            connect_tried: false,
             handoff: None,
             rt: Runtime {
                 settings: Box::new(move || s.clone()),
@@ -891,6 +916,32 @@ mod tests {
     }
 
     #[test]
+    fn no_eager_connect_when_app_not_alive() {
+        let d = tmp_dir("noeager");
+        let path = d.join("handoff.json");
+        let _b = crate::handoff::broker::Broker::start_at(std::sync::Arc::new(FakeHost), &path).unwrap();
+        let mut ctx = test_ctx("noeager_ctx", RunMode::Always, false, Some("claude"));
+        ctx.session = Some("me".into());
+        ctx.handoff_path = Some(path);
+        call(&mut ctx, 1, "initialize", json!({"clientInfo": {"name": "claude-code"}}));
+        assert!(ctx.handoff.is_none(), "uygulama kapalıyken bağlanılmamalı");
+        let (t, e) = tool(&mut ctx, "agents_list", json!({}));
+        assert!(e && t == "YDevDesk açık değil; devir yapılamaz.", "{t}");
+    }
+
+    #[test]
+    fn handoff_rejects_invalid_agent() {
+        let mut ctx = test_ctx("badagent", RunMode::Always, true, Some("claude"));
+        ctx.session = Some("me".into());
+        let (t, e) = tool(&mut ctx, "agent_handoff", json!({"agent": "bash", "repo": "/r", "title": "t", "task": "x"}));
+        assert!(e && t.contains("claude, agy veya codex"), "{t}");
+        let (t, e) = tool(&mut ctx, "agent_open_session", json!({"agent": "bash", "repo": "/r", "title": "t", "task": "x"}));
+        assert!(e && t.contains("claude, agy veya codex"), "{t}");
+        let (t, e) = tool(&mut ctx, "agent_handoff", json!({"to": "x".repeat(81), "title": "t", "task": "x"}));
+        assert!(e && t.contains("80"), "{t}");
+    }
+
+    #[test]
     fn handoff_rejects_oversized_task() {
         let mut ctx = test_ctx("oversz", RunMode::Always, true, Some("claude"));
         ctx.session = Some("me".into());
@@ -917,6 +968,7 @@ mod tests {
         assert!(ctx.handoff.is_some(), "initialize sonrası bağlı olmalı");
         let (t, e) = tool(&mut ctx, "agents_list", json!({}));
         assert!(!e && t.contains("peer") && t.contains("claude") && t.contains("boşta"), "{t}");
+        assert!(t.contains("me (sen)"), "{t}");
         let (t, e) = tool(&mut ctx, "agent_handoff", json!({"to": "peer", "title": "Başlık", "task": "iş yap"}));
         assert!(!e && t.contains("devredildi"), "{t}");
         let (t, e) = tool(&mut ctx, "agent_handoff", json!({"agent": "claude", "repo": "/yok/repo", "title": "T", "task": "x"}));
