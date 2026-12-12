@@ -11,6 +11,7 @@ mod env_helpers;
 mod extensions;
 mod fs_editor;
 mod git;
+mod handoff;
 mod homelab;
 mod knowledge;
 mod lsp;
