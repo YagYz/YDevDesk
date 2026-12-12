@@ -1,0 +1,19 @@
+// Çalıştırma: node --test src/lib/handoff.test.ts
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { handoffOpenToTerminalOpts, pendingTitle } from "./handoff.ts";
+
+test("devir olayı terminal seçeneklerine çevrilir", () => {
+  const o = handoffOpenToTerminalOpts({ sessionId: "term-handoff-ab-1", agent: "claude", cwd: "/mnt/Depo/Projeler/YDevDesk", initCmd: "claude" });
+  assert.deepEqual(o, { id: "term-handoff-ab-1", title: "Claude Code · YDevDesk", initCmd: "claude", cwd: "/mnt/Depo/Projeler/YDevDesk", kind: "agent" });
+});
+
+test("ajan adları ve Windows yolu", () => {
+  assert.equal(handoffOpenToTerminalOpts({ sessionId: "s", agent: "agy", cwd: "C:\\p\\repo\\", initCmd: "agy" }).title, "Antigravity (AGY) · repo");
+  assert.equal(handoffOpenToTerminalOpts({ sessionId: "s", agent: "codex", cwd: "/a/b", initCmd: "codex" }).title, "OpenAI Codex · b");
+});
+
+test("bekleyen devir rozeti", () => {
+  assert.equal(pendingTitle("Claude Code · x", 2), "Claude Code · x · ⏳ 2 devir bekliyor");
+  assert.equal(pendingTitle("Claude Code · x", 0), "Claude Code · x");
+});

@@ -211,6 +211,18 @@ export function SettingsModal({ onClose, initialTab = "connections" }: { onClose
               <option value="en">{tr("general.language.en")}</option>
             </select>
             <p className="text-[10px] text-[var(--txt-dim)]">{tr("general.language.hint")}</p>
+            <label className="block text-xs text-[var(--txt-muted)] pt-2">{tr("general.handoffAgent")}</label>
+            <select
+              value={draft.handoff_default_agent ?? ""}
+              onChange={(e) => setDraft({ ...draft, handoff_default_agent: e.target.value as AppSettings["handoff_default_agent"] })}
+              className={input}
+            >
+              <option value="">{tr("general.handoffAgent.none")}</option>
+              <option value="claude">Claude Code</option>
+              <option value="agy">Antigravity (AGY)</option>
+              <option value="codex">OpenAI Codex</option>
+            </select>
+            <p className="text-[10px] text-[var(--txt-dim)]">{tr("general.handoffAgent.hint")}</p>
           </div>
         )}
 

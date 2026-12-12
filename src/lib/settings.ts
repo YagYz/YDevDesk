@@ -93,6 +93,7 @@ export function normalizeSettings(saved: any, cfg: HomelabConfig, projectsRoot: 
       recent_folders: Array.isArray(saved.recent_folders) ? saved.recent_folders.filter((x: unknown) => typeof x === "string") : [],
       trusted_servers: Array.isArray(saved.trusted_servers) ? saved.trusted_servers.filter((x: unknown) => typeof x === "string") : [],
       disabled_extensions: Array.isArray(saved.disabled_extensions) ? saved.disabled_extensions.filter((x: unknown) => typeof x === "string") : [],
+      handoff_default_agent: ["claude", "agy", "codex"].includes(saved.handoff_default_agent) ? saved.handoff_default_agent : "",
     };
   }
   const connections: Connection[] = [];

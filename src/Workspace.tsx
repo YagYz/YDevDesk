@@ -4,6 +4,8 @@ import { Maximize2, Minimize2, Plus } from "lucide-react";
 import { WorkspaceContext, type WorkspaceActions } from "./context/WorkspaceContext";
 import { useData } from "./context/DataContext";
 import { terminalManager } from "./lib/terminalManager";
+import { listen } from "@tauri-apps/api/event";
+import { handoffOpenToTerminalOpts, pendingTitle, type HandoffOpenPayload } from "./lib/handoff";
 import { DOCK_COMPONENTS, EDITOR_COMPONENT, MARKDOWN_COMPONENT, PLUGIN_COMPONENT, TERMINAL_COMPONENT } from "./panels/registry";
 import { addModuleDefault, buildDefaultLayout, clearSavedLayout, editorPanelId, findRightModuleGroupId, hasTerminal, modulePosition, LAYOUT_KEY, MAIN_TERMINAL_ID, markdownPanelId, newTerminalId, pruneMissingEditors, saveLayout } from "./lib/layout";
 import { panelRemoved } from "./lib/editor/editorRegistry";
@@ -137,18 +139,45 @@ export default function Workspace() {
   const createTerminal = useCallback((opts: Parameters<WorkspaceActions["openTerminal"]>[0] = {}): string | undefined => {
     const api = apiRef.current;
     if (!api) return undefined;
-    const id = newTerminalId();
+    const id = opts.id ?? newTerminalId();
+    if (opts.id && api.getPanel(id)) {
+      api.getPanel(id)?.api.setActive();
+      return id;
+    }
     api.addPanel({
       id,
       component: TERMINAL_COMPONENT,
       title: opts.title ?? "Terminal",
-      params: { initCmd: opts.initCmd, kind: opts.kind ?? "shell" },
+      params: { initCmd: opts.initCmd, kind: opts.kind ?? "shell", cwd: opts.cwd },
       renderer: "always",
       position: resolveCenterPosition(api, opts.groupId),
     });
     api.getPanel(id)?.api.setActive();
     return id;
   }, [resolveCenterPosition]);
+
+  // Ajan devri: arka uç yeni oturum açtırır / bekleyen devir sayısını bildirir.
+  useEffect(() => {
+    const baseTitles = new Map<string, string>();
+    const unlisten: Array<() => void> = [];
+    let dead = false;
+    listen<HandoffOpenPayload>("handoff-open-session", (e) => {
+      const o = handoffOpenToTerminalOpts(e.payload);
+      baseTitles.set(o.id, o.title);
+      createTerminal(o);
+    }).then((u) => (dead ? u() : unlisten.push(u))).catch(() => {});
+    listen<{ sessionId: string; count: number }>("handoff-pending", (e) => {
+      // Odak değiştirmez: yalnızca sekme başlığı güncellenir.
+      const panel = apiRef.current?.getPanel(e.payload.sessionId);
+      if (!panel) return;
+      if (!baseTitles.has(panel.id)) baseTitles.set(panel.id, panel.title ?? "Terminal");
+      panel.api.setTitle(pendingTitle(baseTitles.get(panel.id)!, e.payload.count));
+    }).then((u) => (dead ? u() : unlisten.push(u))).catch(() => {});
+    return () => {
+      dead = true;
+      unlisten.forEach((u) => u());
+    };
+  }, [createTerminal]);
 
   const openTerminal = useCallback<WorkspaceActions["openTerminal"]>((opts) => {
     createTerminal(opts);

@@ -13,6 +13,13 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "1.7.0",
+    title: "Ajanlar arası iş devri",
+    items: [
+      "Ajan devri: bir ajan başka bir ajana (Claude, AGY, Codex) iş devredebilir. Hedef terminal boştaysa devir metni otomatik yazılır, yoksa sekmede \"⏳ devir bekliyor\" rozeti görünür; gerekirse yeni ajan sekmesi açılır. Ayarlar > Genel'den varsayılan devir ajanı seçilir.",
+    ],
+  },
+  {
     version: "1.6.2",
     title: "VS Code renkleri, Prettier, yeni kısayollar ve Çalıştır düzeltmeleri",
     link: `${SITE_URL}/docs#editor`,
