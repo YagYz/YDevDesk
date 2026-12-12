@@ -1,7 +1,7 @@
 // Çalıştırma: node --test src/lib/handoff.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { handoffOpenToTerminalOpts, pendingTitle } from "./handoff.ts";
+import { handoffOpenToTerminalOpts, pendingTitle, stripPendingBadge } from "./handoff.ts";
 
 test("devir olayı terminal seçeneklerine çevrilir", () => {
   const o = handoffOpenToTerminalOpts({ sessionId: "term-handoff-ab-1", agent: "claude", cwd: "/mnt/Depo/Projeler/YDevDesk", initCmd: "claude" });
@@ -16,4 +16,15 @@ test("ajan adları ve Windows yolu", () => {
 test("bekleyen devir rozeti", () => {
   assert.equal(pendingTitle("Claude Code · x", 2), "Claude Code · x · ⏳ 2 devir bekliyor");
   assert.equal(pendingTitle("Claude Code · x", 0), "Claude Code · x");
+});
+
+test("rozet üst üste binmez", () => {
+  const badged = "Claude Code · x · ⏳ 1 devir bekliyor";
+  assert.equal(stripPendingBadge(badged), "Claude Code · x");
+  assert.equal(stripPendingBadge("Claude Code · x"), "Claude Code · x");
+  assert.equal(pendingTitle(badged, 2), "Claude Code · x · ⏳ 2 devir bekliyor");
+});
+
+test("rozetli geri yüklenmiş başlıkta sayı 0 temiz başlık döner", () => {
+  assert.equal(pendingTitle("Claude Code · x · ⏳ 3 devir bekliyor", 0), "Claude Code · x");
 });

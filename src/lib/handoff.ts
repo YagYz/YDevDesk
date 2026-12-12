@@ -38,7 +38,13 @@ export function handoffOpenToTerminalOpts(p: HandoffOpenPayload): HandoffTermina
   };
 }
 
-/** Sekme başlığına bekleyen devir rozeti ekler; count 0 ise ham başlık. */
+/** Başlıktaki bekleyen devir rozetini kaldırır (kayıtlı düzenden geri yüklenen başlıklar için). */
+export function stripPendingBadge(title: string): string {
+  return title.replace(/ · ⏳ \d+ devir bekliyor$/, "");
+}
+
+/** Sekme başlığına bekleyen devir rozeti ekler (mevcut rozet değiştirilir); count 0 ise temiz başlık. */
 export function pendingTitle(base: string, count: number): string {
-  return count > 0 ? `${base} · ⏳ ${count} devir bekliyor` : base;
+  const clean = stripPendingBadge(base);
+  return count > 0 ? `${clean} · ⏳ ${count} devir bekliyor` : clean;
 }

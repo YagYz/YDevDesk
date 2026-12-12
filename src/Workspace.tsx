@@ -158,20 +158,18 @@ export default function Workspace() {
 
   // Ajan devri: arka uç yeni oturum açtırır / bekleyen devir sayısını bildirir.
   useEffect(() => {
-    const baseTitles = new Map<string, string>();
     const unlisten: Array<() => void> = [];
     let dead = false;
     listen<HandoffOpenPayload>("handoff-open-session", (e) => {
       const o = handoffOpenToTerminalOpts(e.payload);
-      baseTitles.set(o.id, o.title);
       createTerminal(o);
     }).then((u) => (dead ? u() : unlisten.push(u))).catch(() => {});
     listen<{ sessionId: string; count: number }>("handoff-pending", (e) => {
       // Odak değiştirmez: yalnızca sekme başlığı güncellenir.
       const panel = apiRef.current?.getPanel(e.payload.sessionId);
       if (!panel) return;
-      if (!baseTitles.has(panel.id)) baseTitles.set(panel.id, panel.title ?? "Terminal");
-      panel.api.setTitle(pendingTitle(baseTitles.get(panel.id)!, e.payload.count));
+      // Başlık düzenle birlikte kaydedildiği için rozet pendingTitle içinde ayıklanır.
+      panel.api.setTitle(pendingTitle(panel.title ?? "Terminal", e.payload.count));
     }).then((u) => (dead ? u() : unlisten.push(u))).catch(() => {});
     return () => {
       dead = true;
