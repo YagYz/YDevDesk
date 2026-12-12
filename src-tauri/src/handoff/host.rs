@@ -49,7 +49,8 @@ fn transcript_idle(sessions: &[ActiveAgentSession], agent: &str, repo: Option<&s
     if matched.peek().is_none() {
         return false;
     }
-    !matched.any(|s| s.is_working)
+    // `turn_pending` yaşa bakmaz: cevapsız izin sorusu 15 dk sonra da meşgul sayılır.
+    !matched.any(|s| s.is_working || s.turn_pending == Some(true))
 }
 
 impl AppHost {
@@ -148,6 +149,7 @@ mod tests {
             last_tool: String::new(),
             updated_ago_secs: ago,
             subagent_count: 0,
+            turn_pending: None,
         }
     }
 
@@ -162,6 +164,16 @@ mod tests {
         ];
         assert_eq!(newest_agent_under("/r", &s), Some("agy".into()));
         assert_eq!(newest_agent_under("/yok", &s), None);
+    }
+
+    #[test]
+    fn stale_pending_turn_is_busy() {
+        // 900 sn'den eski, son kaydı tool_use olan transkript: is_working=false ama turn_pending=Some(true).
+        let mut s = sess("claude", Some("/r"), 5000, false);
+        s.turn_pending = Some(true);
+        assert!(!transcript_idle(&[s.clone()], "claude", Some("/r"), false));
+        s.turn_pending = Some(false);
+        assert!(transcript_idle(&[s], "claude", Some("/r"), false));
     }
 
     #[test]

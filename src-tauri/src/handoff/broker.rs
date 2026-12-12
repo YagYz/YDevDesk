@@ -241,6 +241,22 @@ impl Broker {
         }
     }
 
+    /// Verilen oturumların boşta durumunu KİLİT DIŞINDA hesaplar (Host ağır disk taraması yapabilir).
+    fn idle_snapshot(&self, sessions: Vec<(String, Option<String>)>) -> HashMap<String, bool> {
+        sessions
+            .into_iter()
+            .map(|(s, repo)| {
+                let idle = self.host.is_idle(&s, repo.as_deref());
+                (s, idle)
+            })
+            .collect()
+    }
+
+    /// `hello`'lu tüm oturumlar ve repo'ları.
+    fn hello_sessions(&self) -> Vec<(String, Option<String>)> {
+        self.lock().hello.iter().map(|(s, h)| (s.clone(), h.repo.clone())).collect()
+    }
+
     fn new_id(&self) -> String {
         gen_token()[..8].to_string()
     }
@@ -262,6 +278,21 @@ impl Broker {
     pub fn tick(&self) {
         // Aşama 1 (kilitli): sınıflandır, teslim edilecekleri kuyruktan çıkar.
         let mut deliveries: Vec<(String, String, Pending)> = Vec::new();
+        // Aşama 0: kuyruktaki alıcıların boşta durumu kilit dışında hesaplanır.
+        let idle_map = {
+            let cands: Vec<(String, Option<String>)> = {
+                let st = self.lock();
+                let mut v: Vec<(String, Option<String>)> = Vec::new();
+                for p in &st.queue {
+                    let to = p.to();
+                    if !v.iter().any(|(s, _)| s == to) {
+                        v.push((to.to_string(), st.hello.get(to).and_then(|h| h.repo.clone())));
+                    }
+                }
+                v
+            };
+            self.idle_snapshot(cands)
+        };
         {
             let mut st = self.lock();
             let peers = self.host.peers();
@@ -288,7 +319,7 @@ impl Broker {
                     continue;
                 }
                 // Oturum başına tick'te en fazla bir teslimat; kalanlar sıra bekler.
-                if deliveries.iter().any(|(t, _, _)| *t == to) || !self.host.is_idle(&to, st.hello.get(&to).and_then(|h| h.repo.as_deref())) {
+                if deliveries.iter().any(|(t, _, _)| *t == to) || !idle_map.get(&to).copied().unwrap_or(false) {
                     keep.push(item);
                     continue;
                 }
@@ -363,12 +394,13 @@ impl Broker {
         match req {
             Request::Hello { .. } => err("hello zaten yapıldı"),
             Request::List => {
+                let idle_map = self.idle_snapshot(self.hello_sessions());
                 let st = self.lock();
                 // Yalnızca canlı `hello` bağlantısı olan (ajan çalışan) oturumlar listelenir.
                 let mut peers: Vec<Peer> =
                     self.merged_peers(&st).into_iter().filter(|p| st.hello.contains_key(&p.session)).collect();
                 for p in peers.iter_mut() {
-                    p.idle = self.host.is_idle(&p.session, st.hello.get(&p.session).and_then(|h| h.repo.as_deref()));
+                    p.idle = idle_map.get(&p.session).copied().unwrap_or(false);
                     p.is_self = p.session == me.session;
                 }
                 Response::Peers { peers }
@@ -387,6 +419,7 @@ impl Broker {
                     }
                     t => t,
                 };
+                let idle_map = self.idle_snapshot(self.hello_sessions());
                 let mut st = self.lock();
                 let hop = match next_hop(st.hop_of.get(&me.session).copied().unwrap_or(0)) {
                     Ok(h) => h,
@@ -398,7 +431,7 @@ impl Broker {
                 let peers = self.merged_peers(&st);
                 // Yalnızca canlı `hello` bağlantısı olan oturumlar hedef olabilir.
                 let reachable: Vec<Peer> = peers.iter().filter(|p| st.hello.contains_key(&p.session)).cloned().collect();
-                let idle = |s: &str| self.host.is_idle(s, st.hello.get(s).and_then(|h| h.repo.as_deref()));
+                let idle = |s: &str| idle_map.get(s).copied().unwrap_or(false);
                 let Some(to) = route(&reachable, &me.session, &target, &idle) else {
                     let what = match &target {
                         Target::AgentRepo { repo, .. } => repo.clone(),
