@@ -32,7 +32,7 @@ impl Host for AppHost {
         let state = self.app.state::<TerminalState>();
         let act = state.activity.lock().unwrap_or_else(|p| p.into_inner());
         act.iter()
-            .map(|(id, a)| Peer { session: id.clone(), agent: a.agent.clone(), repo: None, bypass: a.bypass })
+            .map(|(id, a)| Peer { session: id.clone(), agent: a.agent.clone(), repo: None, bypass: a.bypass, idle: false })
             .collect()
     }
 

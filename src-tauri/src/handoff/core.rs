@@ -11,6 +11,9 @@ pub struct Peer {
     pub agent: String,
     pub repo: Option<String>,
     pub bypass: bool,
+    /// Boşta mı (yalnızca `List` yanıtında broker doldurur).
+    #[serde(default)]
+    pub idle: bool,
 }
 
 /// Devir hedefi: doğrudan oturum ya da (ajan, repo) çifti.
@@ -141,7 +144,7 @@ mod tests {
     use super::*;
 
     fn p(s: &str, a: &str, r: Option<&str>) -> Peer {
-        Peer { session: s.into(), agent: a.into(), repo: r.map(Into::into), bypass: false }
+        Peer { session: s.into(), agent: a.into(), repo: r.map(Into::into), bypass: false, idle: false }
     }
     fn tgt(agent: Option<&str>, repo: &str) -> Target {
         Target::AgentRepo { agent: agent.map(Into::into), repo: repo.into() }

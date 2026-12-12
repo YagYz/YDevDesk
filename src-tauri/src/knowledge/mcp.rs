@@ -423,10 +423,11 @@ fn peer_line(p: &crate::handoff::core::Peer) -> String {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "-".into());
     format!(
-        "{} · {} · {}{}",
+        "{} · {} · {} · {}{}",
         clean_for_output(&p.session, 80, false),
         clean_for_output(&p.agent, 32, false),
         clean_for_output(&repo, 100, false),
+        if p.idle { "boşta" } else { "çalışıyor" },
         if p.bypass { " · bypass" } else { "" }
     )
 }
@@ -849,7 +850,7 @@ mod tests {
         fn peers(&self) -> Vec<crate::handoff::core::Peer> {
             ["me", "peer"]
                 .iter()
-                .map(|s| crate::handoff::core::Peer { session: s.to_string(), agent: "claude".into(), repo: None, bypass: false })
+                .map(|s| crate::handoff::core::Peer { session: s.to_string(), agent: "claude".into(), repo: None, bypass: false, idle: false })
                 .collect()
         }
         fn is_idle(&self, _: &str) -> bool { true }
@@ -915,7 +916,7 @@ mod tests {
         call(&mut ctx, 1, "initialize", json!({"clientInfo": {"name": "claude-code"}}));
         assert!(ctx.handoff.is_some(), "initialize sonrası bağlı olmalı");
         let (t, e) = tool(&mut ctx, "agents_list", json!({}));
-        assert!(!e && t.contains("peer") && t.contains("claude"), "{t}");
+        assert!(!e && t.contains("peer") && t.contains("claude") && t.contains("boşta"), "{t}");
         let (t, e) = tool(&mut ctx, "agent_handoff", json!({"to": "peer", "title": "Başlık", "task": "iş yap"}));
         assert!(!e && t.contains("devredildi"), "{t}");
         let (t, e) = tool(&mut ctx, "agent_handoff", json!({"agent": "claude", "repo": "/yok/repo", "title": "T", "task": "x"}));

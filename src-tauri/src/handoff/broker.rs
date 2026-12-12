@@ -352,7 +352,11 @@ impl Broker {
             Request::Hello { .. } => err("hello zaten yapıldı"),
             Request::List => {
                 let st = self.lock();
-                Response::Peers { peers: self.merged_peers(&st) }
+                let mut peers = self.merged_peers(&st);
+                for p in peers.iter_mut() {
+                    p.idle = self.host.is_idle(&p.session);
+                }
+                Response::Peers { peers }
             }
             Request::Handoff { target, title, task, context } => {
                 let mut st = self.lock();
@@ -587,7 +591,7 @@ mod tests {
     }
     impl Fake {
         fn add(&self, s: &str, agent: &str, bypass: bool) {
-            self.peers.lock().unwrap().push(Peer { session: s.into(), agent: agent.into(), repo: None, bypass });
+            self.peers.lock().unwrap().push(Peer { session: s.into(), agent: agent.into(), repo: None, bypass, idle: false });
             self.idle.lock().unwrap().insert(s.into());
         }
         fn delivered_to(&self, s: &str) -> Vec<String> {
@@ -679,6 +683,7 @@ mod tests {
             Response::Peers { peers } => {
                 assert_eq!(peers.len(), 1);
                 assert_eq!(peers[0].repo, Some(e.repo_s()));
+                assert!(peers[0].idle, "boşta bildirilmeli");
             }
             r => panic!("beklenmeyen: {r:?}"),
         }
