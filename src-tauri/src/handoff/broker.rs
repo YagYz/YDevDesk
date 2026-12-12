@@ -26,6 +26,15 @@ pub struct Broker {
 
 /// 32 baytlık rastgele token (hex). OS tohumlu RandomState + zaman + pid, sha2 ile karılır.
 fn gen_token() -> String {
+    #[cfg(unix)]
+    {
+        use std::io::Read;
+        let mut b = [0u8; 32];
+        if std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b)).is_ok() {
+            return b.iter().map(|x| format!("{x:02x}")).collect();
+        }
+    }
+    // Yedek: OS tohumlu RandomState + zaman + pid.
     let mut hasher = Sha256::new();
     for i in 0..8u32 {
         let mut h = RandomState::new().build_hasher();
@@ -67,16 +76,25 @@ impl Broker {
         let broker = Arc::new(Broker { port, token, host });
         let b = broker.clone();
         std::thread::spawn(move || {
-            for conn in listener.incoming().flatten() {
-                let b = b.clone();
-                std::thread::spawn(move || b.handle(conn));
+            for conn in listener.incoming() {
+                match conn {
+                    Ok(conn) => {
+                        let b = b.clone();
+                        std::thread::spawn(move || b.handle(conn));
+                    }
+                    // EMFILE gibi kalıcı hatalarda CPU yakma.
+                    Err(_) => std::thread::sleep(std::time::Duration::from_millis(100)),
+                }
             }
         });
         Ok(broker)
     }
 
     fn handle(&self, stream: TcpStream) {
+        // hello için kısa zaman aşımı: doğrulanmamış istemci thread'i tutamaz.
+        let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(5)));
         let Ok(mut writer) = stream.try_clone() else { return };
+        let ctl = stream.try_clone().ok();
         let mut reader = BufReader::new(stream);
         let send = |w: &mut TcpStream, r: &Response| -> bool {
             let mut s = serde_json::to_string(r).unwrap_or_default();
@@ -115,7 +133,9 @@ impl Broker {
             let req: Request = match serde_json::from_slice(&buf) {
                 Ok(r) => r,
                 Err(e) => {
-                    if !send(&mut writer, &Response::Err { message: format!("Geçersiz istek: {e}") }) {
+                    let ok = send(&mut writer, &Response::Err { message: format!("Geçersiz istek: {e}") });
+                    // Doğrulanmamış istemci bozuk satırla bağlantıyı açık tutamaz.
+                    if !ok || !hello_done {
                         return;
                     }
                     continue;
@@ -133,6 +153,9 @@ impl Broker {
                             return;
                         }
                         hello_done = true;
+                        if let Some(c) = &ctl {
+                            let _ = c.set_read_timeout(None);
+                        }
                         Response::Ok { text: "hazır".into() }
                     }
                     _ => {
@@ -208,10 +231,34 @@ mod tests {
         writeln!(s, "{hello}").unwrap();
         let mut line = String::new();
         r.read_line(&mut line).unwrap();
-        assert!(line.contains("\"Err\"") || line.contains("err"), "{line}");
+        match serde_json::from_str::<Response>(&line).unwrap() {
+            Response::Err { message } => assert!(message.contains("token"), "{message}"),
+            r => panic!("beklenmeyen: {r:?}"),
+        }
         line.clear();
         assert_eq!(r.read_line(&mut line).unwrap(), 0, "bağlantı kapanmalı");
         assert!(Client::connect_at(&p, "s1", "claude", Path::new("/r")).is_ok());
+    }
+
+    fn expect_err_and_eof(payload: &str) {
+        let (_d, _p, b) = setup();
+        let (mut s, mut r) = raw(&b);
+        writeln!(s, "{payload}").unwrap();
+        let mut line = String::new();
+        r.read_line(&mut line).unwrap();
+        assert!(matches!(serde_json::from_str::<Response>(&line).unwrap(), Response::Err { .. }), "{line}");
+        line.clear();
+        assert_eq!(r.read_line(&mut line).unwrap(), 0, "bağlantı kapanmalı");
+    }
+
+    #[test]
+    fn garbage_before_hello_closes() {
+        expect_err_and_eof("bu json degil");
+    }
+
+    #[test]
+    fn list_before_hello_closes() {
+        expect_err_and_eof(r#"{"op":"list"}"#);
     }
 
     #[test]
