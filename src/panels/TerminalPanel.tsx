@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { terminalManager } from "../lib/terminalManager";
 import type { TerminalParams } from "../types";
+import { focusAllowed } from "../lib/handoff";
 
 export default function TerminalPanel({ api, params }: IDockviewPanelProps<TerminalParams>) {
   const ref = useRef<HTMLDivElement>(null);
@@ -29,14 +30,14 @@ export default function TerminalPanel({ api, params }: IDockviewPanelProps<Termi
       api.onDidActiveChange((e) => {
         if (e.isActive) {
           refit();
-          terminalManager.focus(id);
+          if (focusAllowed(params?.noFocusAt, Date.now())) terminalManager.focus(id);
         }
       }),
       api.onDidVisibilityChange((e) => {
         if (e.isVisible) refit();
       }),
     ];
-    if (api.isActive) terminalManager.focus(id);
+    if (api.isActive && focusAllowed(params?.noFocusAt, Date.now())) terminalManager.focus(id);
 
     return () => {
       cancelAnimationFrame(raf);

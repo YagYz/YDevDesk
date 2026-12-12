@@ -1,11 +1,11 @@
 // Çalıştırma: node --test src/lib/handoff.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { handoffOpenToTerminalOpts, pendingTitle, stripPendingBadge } from "./handoff.ts";
+import { focusAllowed, handoffOpenToTerminalOpts, pendingTitle, stripPendingBadge } from "./handoff.ts";
 
 test("devir olayı terminal seçeneklerine çevrilir", () => {
   const o = handoffOpenToTerminalOpts({ sessionId: "term-handoff-ab-1", agent: "claude", cwd: "/mnt/Depo/Projeler/YDevDesk", initCmd: "claude" });
-  assert.deepEqual(o, { id: "term-handoff-ab-1", title: "Claude Code · YDevDesk", initCmd: "claude", cwd: "/mnt/Depo/Projeler/YDevDesk", kind: "agent" });
+  assert.deepEqual(o, { id: "term-handoff-ab-1", title: "Claude Code · YDevDesk", initCmd: "claude", cwd: "/mnt/Depo/Projeler/YDevDesk", kind: "agent", noFocus: true });
 });
 
 test("ajan adları ve Windows yolu", () => {
@@ -27,4 +27,10 @@ test("rozet üst üste binmez", () => {
 
 test("rozetli geri yüklenmiş başlıkta sayı 0 temiz başlık döner", () => {
   assert.equal(pendingTitle("Claude Code · x · ⏳ 3 devir bekliyor", 0), "Claude Code · x");
+});
+
+test("devir sekmesi açılışta odak çalmaz, pencereden sonra serbest", () => {
+  assert.equal(focusAllowed(undefined, 5000), true);
+  assert.equal(focusAllowed(1000, 1500), false);
+  assert.equal(focusAllowed(1000, 3500), true);
 });

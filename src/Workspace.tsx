@@ -148,7 +148,7 @@ export default function Workspace() {
       id,
       component: TERMINAL_COMPONENT,
       title: opts.title ?? "Terminal",
-      params: { initCmd: opts.initCmd, kind: opts.kind ?? "shell", cwd: opts.cwd },
+      params: { initCmd: opts.initCmd, kind: opts.kind ?? "shell", cwd: opts.cwd, noFocusAt: opts.noFocus ? Date.now() : undefined },
       renderer: "always",
       position: resolveCenterPosition(api, opts.groupId),
     });

@@ -165,6 +165,8 @@ export type TerminalParams = {
   initCmd?: string;
   cwd?: string;
   kind?: "shell" | "agent" | "server";
+  /** Sekme öne gelir ama klavye odağı çalınmaz (örn. ajan devriyle açılan oturum). Açılış zamanı (ms). */
+  noFocusAt?: number;
 };
 
 export type AgentMarkdownFile = {

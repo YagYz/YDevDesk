@@ -13,6 +13,8 @@ export type HandoffTerminalOpts = {
   initCmd: string;
   cwd: string;
   kind: "agent";
+  /** Sekme öne gelir, klavye odağı kullanıcıda kalır. */
+  noFocus: true;
 };
 
 // settings.ts DEFAULT_TERMINAL_PRESETS başlıklarıyla aynı
@@ -35,7 +37,15 @@ export function handoffOpenToTerminalOpts(p: HandoffOpenPayload): HandoffTermina
     initCmd: p.initCmd,
     cwd: p.cwd,
     kind: "agent",
+    noFocus: true,
   };
+}
+
+/** Devirle açılan sekmenin ilk etkinleşmesinde odak çalınmaz (kısa pencere); sonrası normal. */
+export const NO_FOCUS_WINDOW_MS = 2000;
+
+export function focusAllowed(noFocusAt: number | undefined, now: number): boolean {
+  return noFocusAt === undefined || now - noFocusAt > NO_FOCUS_WINDOW_MS;
 }
 
 /** Başlıktaki bekleyen devir rozetini kaldırır (kayıtlı düzenden geri yüklenen başlıklar için). */

@@ -4,7 +4,7 @@ import type { InstalledPlugin, Knowledge } from "../types";
 
 export type WorkspaceActions = {
   /** Yeni terminal paneli açar; hedef grup verilirse o grupta sekme olarak ekler. */
-  openTerminal: (opts?: { title?: string; initCmd?: string; kind?: "shell" | "agent" | "server"; groupId?: string; cwd?: string; id?: string }) => void;
+  openTerminal: (opts?: { title?: string; initCmd?: string; kind?: "shell" | "agent" | "server"; groupId?: string; cwd?: string; id?: string; noFocus?: boolean }) => void;
   /** Komutu "Çalıştır" adlı ayrı bir kabuk terminalinde çalıştırır (yoksa yeni sekme açar); ajan oturumlarına dokunmaz. */
   runInRunTerminal: (cmd: string) => void;
   /** Markdown dosyasını merkez çalışma grubunda yeni sekme olarak açar. */
