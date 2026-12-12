@@ -1326,6 +1326,18 @@ fn build_file_view(
     make_view(&session.agent, session, model, tel, state, Vec::new(), now_epoch)
 }
 
+/// Disk üzerindeki tüm ajan oturumları, en yeniden eskiye (cwd'ye göre arama için).
+pub(crate) fn recent_sessions() -> Vec<ActiveAgentSession> {
+    let home = dirs::home_dir().unwrap_or_default();
+    let agy_dir = home.join(".gemini").join("antigravity-cli");
+    let now = std::time::SystemTime::now();
+    let mut list = collect_agy_sessions(&agy_dir, now).0;
+    list.extend(collect_claude_sessions(&home, now));
+    list.extend(collect_codex_sessions(&home, now));
+    list.sort_by_key(|s| s.updated_ago_secs);
+    list
+}
+
 #[tauri::command]
 pub fn get_agent_status() -> AgentStatus {
     let home = dirs::home_dir().unwrap_or_default();

@@ -44,12 +44,19 @@ impl Client {
         }
         let mut line = serde_json::to_string(req).map_err(|e| e.to_string())?;
         line.push('\n');
-        self.writer.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+        if let Err(e) = self.writer.write_all(line.as_bytes()) {
+            self.broken = true;
+            return Err(e.to_string());
+        }
         let mut buf = Vec::new();
-        let n = (&mut self.reader)
-            .take(MAX_LINE_BYTES as u64 + 1)
-            .read_until(b'\n', &mut buf)
-            .map_err(|e| format!("Yanıt okunamadı: {e}"))?;
+        // Zaman aşımı/IO hatasında yanıt sonradan gelip sonraki çağrıyla karışabilir.
+        let n = match (&mut self.reader).take(MAX_LINE_BYTES as u64 + 1).read_until(b'\n', &mut buf) {
+            Ok(n) => n,
+            Err(e) => {
+                self.broken = true;
+                return Err(format!("Yanıt okunamadı: {e}"));
+            }
+        };
         if n == 0 {
             self.broken = true;
             return Err("Bağlantı kapandı".into());

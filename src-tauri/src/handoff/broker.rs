@@ -1,30 +1,85 @@
-//! Loopback dinleyici: token doğrulama ve bağlantı işleme. Teslimat döngüsü Task 4.
-use super::core::Peer;
+//! Loopback dinleyici, token doğrulama, kuyruk ve teslimat döngüsü.
+use super::core::{agent_cmd, choose_agent, format_delivery, format_result, next_hop, repo_root, route, Handoff, Peer, Target};
 use super::proto::{endpoint_path, Endpoint, Request, Response, MAX_LINE_BYTES};
 use sha2::{Digest, Sha256};
 use std::collections::hash_map::RandomState;
+use std::collections::HashMap;
 use std::hash::{BuildHasher, Hasher};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::Path;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, Weak};
+use std::time::{Duration, Instant};
 
-/// Broker'ın uygulamayla konuştuğu arayüz (gerçek uygulama Task 4'te bağlanır).
+/// Yeni açılan oturumun `peers`'e girmesi için tanınan süre.
+const OPEN_GRACE: Duration = Duration::from_secs(60);
+/// Bekleyen öğe üst sınırı (kontrolsüz büyümeyi önler).
+const MAX_QUEUE: usize = 200;
+
+/// Broker'ın uygulamayla konuştuğu arayüz.
 pub trait Host: Send + Sync {
+    /// Açık terminal oturumları (repo bilgisi broker tarafından `hello`'dan birleştirilir).
     fn peers(&self) -> Vec<Peer>;
     fn is_idle(&self, session: &str) -> bool;
     fn deliver(&self, session: &str, text: &str) -> Result<(), String>;
     fn open_session(&self, agent: &str, repo: &str, bypass: bool) -> Result<String, String>;
     fn mark_pending(&self, session: &str, count: usize);
+    /// Bu repoda (veya altında) en son çalışan ajan.
+    fn last_agent_in_repo(&self, repo: &str) -> Option<String>;
+    /// Ayarlardaki varsayılan devir ajanı.
+    fn default_handoff_agent(&self) -> Option<String>;
+}
+
+/// Bir bağlantının `hello` ile bildirdiği kimlik.
+#[derive(Clone)]
+struct Me {
+    session: String,
+    agent: String,
+}
+
+struct HelloInfo {
+    agent: String,
+    repo: Option<String>,
+    conn: u64,
+}
+
+enum Pending {
+    Handoff { h: Handoff, from_label: String },
+    Result { to: String, text: String },
+}
+
+impl Pending {
+    fn to(&self) -> &str {
+        match self {
+            Pending::Handoff { h, .. } => &h.to,
+            Pending::Result { to, .. } => to,
+        }
+    }
+}
+
+#[derive(Default)]
+struct State {
+    hello: HashMap<String, HelloInfo>,
+    queue: Vec<Pending>,
+    /// Oturuma en son teslim edilen devrin hop değeri.
+    hop_of: HashMap<String, u8>,
+    /// handoff id -> gönderen oturum.
+    origin: HashMap<String, String>,
+    opened_at: HashMap<String, Instant>,
+    last_pending: HashMap<String, usize>,
 }
 
 pub struct Broker {
     pub port: u16,
     token: String,
     host: Arc<dyn Host>,
+    path: PathBuf,
+    state: Mutex<State>,
+    next_conn: AtomicU64,
 }
 
-/// 32 baytlık rastgele token (hex). OS tohumlu RandomState + zaman + pid, sha2 ile karılır.
+/// 32 baytlık rastgele token (hex). Unix'te /dev/urandom; yedek: RandomState + zaman + pid, sha2 ile karılır.
 fn gen_token() -> String {
     #[cfg(unix)]
     {
@@ -34,7 +89,6 @@ fn gen_token() -> String {
             return b.iter().map(|x| format!("{x:02x}")).collect();
         }
     }
-    // Yedek: OS tohumlu RandomState + zaman + pid.
     let mut hasher = Sha256::new();
     for i in 0..8u32 {
         let mut h = RandomState::new().build_hasher();
@@ -60,39 +114,307 @@ fn ct_eq(a: &str, b: &str) -> bool {
     diff == 0
 }
 
+fn repo_name(repo: &str) -> String {
+    Path::new(repo)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| repo.to_string())
+}
+
+fn err(m: impl Into<String>) -> Response {
+    Response::Err { message: m.into() }
+}
+
 impl Broker {
     pub fn start(host: Arc<dyn Host>) -> std::io::Result<Arc<Broker>> {
-        Self::start_at(host, &endpoint_path())
+        let b = Self::start_at(host, &endpoint_path())?;
+        Self::spawn_ticker(&b);
+        Ok(b)
     }
 
-    /// Dinleyiciyi açar, bağlantı dosyasını `path`'e yazar.
+    /// 500 ms'de bir `tick` çalıştıran thread; broker düşünce kendiliğinden biter.
+    fn spawn_ticker(b: &Arc<Broker>) {
+        let w: Weak<Broker> = Arc::downgrade(b);
+        std::thread::spawn(move || loop {
+            std::thread::sleep(Duration::from_millis(500));
+            match w.upgrade() {
+                Some(b) => b.tick(),
+                None => break,
+            }
+        });
+    }
+
+    /// Dinleyiciyi açar, bağlantı dosyasını `path`'e (atomik) yazar.
     pub fn start_at(host: Arc<dyn Host>, path: &Path) -> std::io::Result<Arc<Broker>> {
+        let io = |e: String| std::io::Error::new(std::io::ErrorKind::Other, e);
         let listener = TcpListener::bind("127.0.0.1:0")?;
         let port = listener.local_addr()?.port();
         let token = gen_token();
-        let ep = serde_json::to_string(&Endpoint { port, token: token.clone() })
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
-        crate::write_private_file(path, &ep).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
-        let broker = Arc::new(Broker { port, token, host });
-        let b = broker.clone();
+        let ep = serde_json::to_string(&Endpoint { port, token: token.clone() }).map_err(|e| io(e.to_string()))?;
+        // Önce geçici dosyaya yaz, sonra yeniden adlandır: okuyucu yarım dosya görmez.
+        let tmp = path.with_extension("json.tmp");
+        crate::write_private_file(&tmp, &ep).map_err(io)?;
+        std::fs::rename(&tmp, path)?;
+        let broker = Arc::new(Broker {
+            port,
+            token,
+            host,
+            path: path.to_path_buf(),
+            state: Mutex::new(State::default()),
+            next_conn: AtomicU64::new(1),
+        });
+        let w = Arc::downgrade(&broker);
         std::thread::spawn(move || {
             for conn in listener.incoming() {
                 match conn {
                     Ok(conn) => {
-                        let b = b.clone();
+                        let Some(b) = w.upgrade() else { break };
                         std::thread::spawn(move || b.handle(conn));
                     }
                     // EMFILE gibi kalıcı hatalarda CPU yakma.
-                    Err(_) => std::thread::sleep(std::time::Duration::from_millis(100)),
+                    Err(_) => std::thread::sleep(Duration::from_millis(100)),
                 }
             }
         });
         Ok(broker)
     }
 
+    /// Bağlantı dosyası hâlâ bizim token'ımızı taşıyorsa siler.
+    pub fn shutdown(&self) {
+        let ours = std::fs::read_to_string(&self.path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<Endpoint>(&s).ok())
+            .map(|e| e.token == self.token)
+            .unwrap_or(false);
+        if ours {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Host oturum listesi + `hello`'dan gelen repo/ajan bilgisi.
+    fn merged_peers(&self, st: &State) -> Vec<Peer> {
+        self.host
+            .peers()
+            .into_iter()
+            .map(|mut p| {
+                if let Some(h) = st.hello.get(&p.session) {
+                    if h.repo.is_some() {
+                        p.repo = h.repo.clone();
+                    }
+                    if !matches!(p.agent.as_str(), "claude" | "agy" | "codex") && !h.agent.is_empty() {
+                        p.agent = h.agent.clone();
+                    }
+                }
+                p
+            })
+            .collect()
+    }
+
+    fn label(peers: &[Peer], session: &str, fallback: &str) -> String {
+        match peers.iter().find(|p| p.session == session) {
+            Some(p) => match &p.repo {
+                Some(r) => format!("{} ({})", p.agent, repo_name(r)),
+                None => p.agent.clone(),
+            },
+            None => fallback.to_string(),
+        }
+    }
+
+    fn new_id(&self) -> String {
+        gen_token()[..8].to_string()
+    }
+
+    /// Kuyruğu işler: kapanmış alıcıyı bildirir, boşta olana teslim eder, bekleyen sayısını duyurur.
+    pub fn tick(&self) {
+        let mut st = self.lock();
+        let peers = self.host.peers();
+        let now = Instant::now();
+        let items = std::mem::take(&mut st.queue);
+        let mut keep: Vec<Pending> = Vec::new();
+        let mut failures: Vec<Pending> = Vec::new();
+        let mut served: Vec<String> = Vec::new();
+        for item in items {
+            let to = item.to().to_string();
+            if !peers.iter().any(|p| p.session == to) {
+                let grace = st.opened_at.get(&to).map_or(false, |t| now.duration_since(*t) < OPEN_GRACE);
+                if grace {
+                    keep.push(item);
+                } else if let Pending::Handoff { h, .. } = &item {
+                    failures.push(Pending::Result {
+                        to: h.from.clone(),
+                        text: format!("[YDevDesk devri {}] ✖ teslim edilemedi: alıcı oturum kapandı", h.id),
+                    });
+                }
+                continue;
+            }
+            // Oturum başına tick'te en fazla bir teslimat; kalanlar sıra bekler.
+            if served.contains(&to) || !self.host.is_idle(&to) {
+                keep.push(item);
+                continue;
+            }
+            let text = match &item {
+                Pending::Handoff { h, from_label } => format_delivery(h, from_label),
+                Pending::Result { text, .. } => text.clone(),
+            };
+            if self.host.deliver(&to, &text).is_ok() {
+                served.push(to.clone());
+                if let Pending::Handoff { h, .. } = &item {
+                    st.hop_of.insert(to.clone(), h.hop);
+                }
+            } else {
+                keep.push(item);
+            }
+        }
+        st.queue = keep;
+        st.queue.extend(failures);
+        // Bekleyen sayısı değişen oturumlara duyur.
+        let mut counts: HashMap<String, usize> = HashMap::new();
+        for p in &st.queue {
+            *counts.entry(p.to().to_string()).or_default() += 1;
+        }
+        let mut changed: Vec<(String, usize)> = Vec::new();
+        for (s, c) in &counts {
+            if st.last_pending.get(s) != Some(c) {
+                changed.push((s.clone(), *c));
+            }
+        }
+        for s in st.last_pending.keys() {
+            if !counts.contains_key(s) {
+                changed.push((s.clone(), 0));
+            }
+        }
+        st.last_pending = counts;
+        st.last_pending.retain(|_, c| *c > 0);
+        drop(st);
+        for (s, c) in changed {
+            self.host.mark_pending(&s, c);
+        }
+    }
+
+    fn request(&self, me: &Me, req: Request) -> Response {
+        match req {
+            Request::Hello { .. } => err("hello zaten yapıldı"),
+            Request::List => {
+                let st = self.lock();
+                Response::Peers { peers: self.merged_peers(&st) }
+            }
+            Request::Handoff { target, title, task, context } => {
+                let mut st = self.lock();
+                let hop = match next_hop(st.hop_of.get(&me.session).copied().unwrap_or(0)) {
+                    Ok(h) => h,
+                    Err(m) => return err(m),
+                };
+                if st.queue.len() >= MAX_QUEUE {
+                    return err("Devir kuyruğu dolu");
+                }
+                let peers = self.merged_peers(&st);
+                let idle = |s: &str| self.host.is_idle(s);
+                let Some(to) = route(&peers, &me.session, &target, &idle) else {
+                    let what = match &target {
+                        Target::AgentRepo { repo, .. } => repo.clone(),
+                        Target::Session(s) => s.clone(),
+                    };
+                    return Response::Ok {
+                        text: format!("Alıcı yok: {what} için açık oturum bulunamadı. Açmak için agent_open_session çağır."),
+                    };
+                };
+                let id = self.new_id();
+                let to_label = Self::label(&peers, &to, &to);
+                let from_label = Self::label(&peers, &me.session, &me.agent);
+                st.origin.insert(id.clone(), me.session.clone());
+                st.queue.push(Pending::Handoff {
+                    h: Handoff { id: id.clone(), from: me.session.clone(), to, title: title.clone(), task, context, hop },
+                    from_label,
+                });
+                Response::Ok { text: format!("↪ {to_label} ajanına devredildi: \"{title}\" (teslim bekliyor, id {id})") }
+            }
+            Request::OpenSession { agent, repo, title, task, context } => {
+                // Ağır işler (Host çağrıları) kilit dışında.
+                let (hop, bypass, sender_agent, repo) = {
+                    let st = self.lock();
+                    let hop = match next_hop(st.hop_of.get(&me.session).copied().unwrap_or(0)) {
+                        Ok(h) => h,
+                        Err(m) => return err(m),
+                    };
+                    if st.queue.len() >= MAX_QUEUE {
+                        return err("Devir kuyruğu dolu");
+                    }
+                    let peers = self.merged_peers(&st);
+                    let bypass = peers.iter().find(|p| p.session == me.session).map_or(false, |p| p.bypass);
+                    let sender_agent = peers
+                        .iter()
+                        .find(|p| p.session == me.session)
+                        .map(|p| p.agent.clone())
+                        .unwrap_or_else(|| me.agent.clone());
+                    let repo = repo_root(Path::new(&repo)).unwrap_or(repo);
+                    (hop, bypass, sender_agent, repo)
+                };
+                let chosen = choose_agent(
+                    agent.as_deref(),
+                    self.host.last_agent_in_repo(&repo).as_deref(),
+                    self.host.default_handoff_agent().as_deref(),
+                    &sender_agent,
+                );
+                if agent_cmd(&chosen, bypass).is_none() {
+                    return err(format!("Desteklenmeyen ajan: {chosen}"));
+                }
+                let new_session = match self.host.open_session(&chosen, &repo, bypass) {
+                    Ok(s) => s,
+                    Err(e) => return err(format!("Oturum açılamadı: {e}")),
+                };
+                let id = self.new_id();
+                let mut st = self.lock();
+                let peers = self.merged_peers(&st);
+                let from_label = Self::label(&peers, &me.session, &me.agent);
+                st.opened_at.insert(new_session.clone(), Instant::now());
+                st.origin.insert(id.clone(), me.session.clone());
+                st.queue.push(Pending::Handoff {
+                    h: Handoff { id: id.clone(), from: me.session.clone(), to: new_session, title: title.clone(), task, context, hop },
+                    from_label,
+                });
+                Response::Ok {
+                    text: format!(
+                        "↪ Yeni {chosen} oturumu açıldı ({}) ve iş devredildi: \"{title}\" (id {id})",
+                        repo_name(&repo)
+                    ),
+                }
+            }
+            Request::Done { handoff_id, summary } => {
+                let mut st = self.lock();
+                let Some(origin) = st.origin.remove(&handoff_id) else {
+                    return err("bilinmeyen handoff_id");
+                };
+                let peers = self.merged_peers(&st);
+                let by = Self::label(&peers, &me.session, &me.agent);
+                st.queue.push(Pending::Result {
+                    to: origin,
+                    text: format_result(&handoff_id, &by, &summary),
+                });
+                Response::Ok { text: "Sonuç gönderene iletildi.".into() }
+            }
+        }
+    }
+
     fn handle(&self, stream: TcpStream) {
+        let conn = self.next_conn.fetch_add(1, Ordering::Relaxed);
+        let mut me: Option<Me> = None;
+        self.serve(stream, conn, &mut me);
+        // Bağlantı düştü: bu bağlantının bildirdiği repo bilgisini sil.
+        if let Some(m) = me {
+            let mut st = self.lock();
+            if st.hello.get(&m.session).map_or(false, |h| h.conn == conn) {
+                st.hello.remove(&m.session);
+            }
+        }
+    }
+
+    fn serve(&self, stream: TcpStream, conn: u64, me: &mut Option<Me>) {
         // hello için kısa zaman aşımı: doğrulanmamış istemci thread'i tutamaz.
-        let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
         let Ok(mut writer) = stream.try_clone() else { return };
         let ctl = stream.try_clone().ok();
         let mut reader = BufReader::new(stream);
@@ -101,7 +423,6 @@ impl Broker {
             s.push('\n');
             w.write_all(s.as_bytes()).is_ok()
         };
-        let mut hello_done = false;
         loop {
             let mut buf = Vec::new();
             let n = match (&mut reader).take(MAX_LINE_BYTES as u64 + 1).read_until(b'\n', &mut buf) {
@@ -112,7 +433,7 @@ impl Broker {
                 return;
             }
             if buf.last() != Some(&b'\n') && buf.len() > MAX_LINE_BYTES {
-                send(&mut writer, &Response::Err { message: "Satır çok uzun".into() });
+                send(&mut writer, &err("Satır çok uzun"));
                 // İstemcinin RST almaması için satır sonuna kadar (sınırlı) oku ve at.
                 let mut skipped = 0usize;
                 let mut sink = Vec::new();
@@ -133,45 +454,41 @@ impl Broker {
             let req: Request = match serde_json::from_slice(&buf) {
                 Ok(r) => r,
                 Err(e) => {
-                    let ok = send(&mut writer, &Response::Err { message: format!("Geçersiz istek: {e}") });
+                    let ok = send(&mut writer, &err(format!("Geçersiz istek: {e}")));
                     // Doğrulanmamış istemci bozuk satırla bağlantıyı açık tutamaz.
-                    if !ok || !hello_done {
+                    if !ok || me.is_none() {
                         return;
                     }
                     continue;
                 }
             };
-            let resp = if !hello_done {
-                match req {
-                    Request::Hello { token, session, .. } => {
+            let resp = match me.as_ref() {
+                None => match req {
+                    Request::Hello { token, session, agent, cwd } => {
                         if !ct_eq(&token, &self.token) {
-                            send(&mut writer, &Response::Err { message: "Geçersiz token".into() });
+                            send(&mut writer, &err("Geçersiz token"));
                             return;
                         }
                         if !self.host.peers().iter().any(|p| p.session == session) {
-                            send(&mut writer, &Response::Err { message: "bilinmeyen oturum".into() });
+                            send(&mut writer, &err("bilinmeyen oturum"));
                             return;
                         }
-                        hello_done = true;
+                        self.lock().hello.insert(
+                            session.clone(),
+                            HelloInfo { agent: agent.clone(), repo: repo_root(Path::new(&cwd)), conn },
+                        );
+                        *me = Some(Me { session, agent });
                         if let Some(c) = &ctl {
                             let _ = c.set_read_timeout(None);
                         }
                         Response::Ok { text: "hazır".into() }
                     }
                     _ => {
-                        send(&mut writer, &Response::Err { message: "İlk istek hello olmalı".into() });
+                        send(&mut writer, &err("İlk istek hello olmalı"));
                         return;
                     }
-                }
-            } else {
-                match req {
-                    Request::Hello { .. } => Response::Err { message: "hello zaten yapıldı".into() },
-                    Request::List => Response::Peers { peers: self.host.peers() },
-                    // Task 4'te doldurulacak.
-                    Request::Handoff { .. } | Request::OpenSession { .. } | Request::Done { .. } => {
-                        Response::Err { message: "henüz desteklenmiyor".into() }
-                    }
-                }
+                },
+                Some(m) => self.request(&m.clone(), req),
             };
             if !send(&mut writer, &resp) {
                 return;
@@ -180,53 +497,135 @@ impl Broker {
     }
 }
 
+impl Drop for Broker {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::handoff::client::Client;
+    use std::collections::HashSet;
     use std::net::TcpStream;
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
 
-    struct Fake;
-    impl Host for Fake {
-        fn peers(&self) -> Vec<Peer> {
-            vec![Peer { session: "s1".into(), agent: "claude".into(), repo: Some("/r".into()), bypass: false }]
+    #[derive(Default)]
+    struct Fake {
+        peers: Mutex<Vec<Peer>>,
+        idle: Mutex<HashSet<String>>,
+        delivered: Mutex<Vec<(String, String)>>,
+        opened: Mutex<Vec<(String, String, bool)>>,
+        pending: Mutex<Vec<(String, usize)>>,
+        last_agent: Mutex<Option<String>>,
+    }
+    impl Fake {
+        fn add(&self, s: &str, agent: &str, bypass: bool) {
+            self.peers.lock().unwrap().push(Peer { session: s.into(), agent: agent.into(), repo: None, bypass });
+            self.idle.lock().unwrap().insert(s.into());
         }
-        fn is_idle(&self, _: &str) -> bool { true }
-        fn deliver(&self, _: &str, _: &str) -> Result<(), String> { Ok(()) }
-        fn open_session(&self, _: &str, _: &str, _: bool) -> Result<String, String> { Ok("n".into()) }
-        fn mark_pending(&self, _: &str, _: usize) {}
+        fn delivered_to(&self, s: &str) -> Vec<String> {
+            self.delivered.lock().unwrap().iter().filter(|(t, _)| t == s).map(|(_, x)| x.clone()).collect()
+        }
+    }
+    impl Host for Fake {
+        fn peers(&self) -> Vec<Peer> { self.peers.lock().unwrap().clone() }
+        fn is_idle(&self, s: &str) -> bool { self.idle.lock().unwrap().contains(s) }
+        fn deliver(&self, s: &str, t: &str) -> Result<(), String> {
+            self.delivered.lock().unwrap().push((s.into(), t.into()));
+            Ok(())
+        }
+        fn open_session(&self, a: &str, r: &str, b: bool) -> Result<String, String> {
+            self.opened.lock().unwrap().push((a.into(), r.into(), b));
+            Ok("term-handoff-test".into())
+        }
+        fn mark_pending(&self, s: &str, c: usize) { self.pending.lock().unwrap().push((s.into(), c)); }
+        fn last_agent_in_repo(&self, _: &str) -> Option<String> { self.last_agent.lock().unwrap().clone() }
+        fn default_handoff_agent(&self) -> Option<String> { None }
     }
 
-    fn setup() -> (tempfile::TempDir, std::path::PathBuf, Arc<Broker>) {
+    struct Env {
+        _d: tempfile::TempDir,
+        path: std::path::PathBuf,
+        repo: std::path::PathBuf,
+        host: Arc<Fake>,
+        b: Arc<Broker>,
+    }
+
+    fn env_with(sessions: &[(&str, &str, bool)]) -> Env {
         let d = tempfile::tempdir().unwrap();
-        let p = d.path().join("handoff.json");
-        let b = Broker::start_at(Arc::new(Fake), &p).unwrap();
-        (d, p, b)
+        let repo = d.path().join("repo");
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        let host = Arc::new(Fake::default());
+        for (s, a, b) in sessions {
+            host.add(s, a, *b);
+        }
+        let path = d.path().join("handoff.json");
+        let b = Broker::start_at(host.clone(), &path).unwrap();
+        Env { _d: d, path, repo, host, b }
+    }
+
+    fn setup() -> Env {
+        env_with(&[("s1", "claude", false)])
+    }
+
+    impl Env {
+        fn client(&self, s: &str, agent: &str) -> Client {
+            Client::connect_at(&self.path, s, agent, &self.repo).unwrap()
+        }
+        fn repo_s(&self) -> String {
+            self.repo.to_string_lossy().into_owned()
+        }
+    }
+
+    fn handoff_to(c: &mut Client, to: &str) -> Response {
+        c.call(&Request::Handoff {
+            target: Target::Session(to.into()),
+            title: "T".into(),
+            task: "görev".into(),
+            context: "ctx".into(),
+        })
+        .unwrap()
+    }
+
+    fn id_of(r: &Response) -> String {
+        match r {
+            Response::Ok { text } => {
+                let i = text.find("id ").unwrap() + 3;
+                text[i..].trim_end_matches(')').to_string()
+            }
+            r => panic!("beklenmeyen: {r:?}"),
+        }
     }
 
     fn raw(b: &Broker) -> (TcpStream, BufReader<TcpStream>) {
         let s = TcpStream::connect(("127.0.0.1", b.port)).unwrap();
-        s.set_read_timeout(Some(std::time::Duration::from_secs(10))).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
         let r = BufReader::new(s.try_clone().unwrap());
         (s, r)
     }
 
     #[test]
     fn hello_then_list_returns_peers() {
-        let (_d, p, _b) = setup();
-        let mut c = Client::connect_at(&p, "s1", "claude", Path::new("/r")).unwrap();
+        let e = setup();
+        let mut c = e.client("s1", "claude");
         match c.call(&Request::List).unwrap() {
-            Response::Peers { peers } => assert_eq!(peers.len(), 1),
+            Response::Peers { peers } => {
+                assert_eq!(peers.len(), 1);
+                assert_eq!(peers[0].repo, Some(e.repo_s()));
+            }
             r => panic!("beklenmeyen: {r:?}"),
         }
         let r = c.call(&Request::Done { handoff_id: "x".into(), summary: "y".into() }).unwrap();
-        assert_eq!(r, Response::Err { message: "henüz desteklenmiyor".into() });
+        assert_eq!(r, Response::Err { message: "bilinmeyen handoff_id".into() });
     }
 
     #[test]
     fn wrong_token_rejected() {
-        let (_d, p, b) = setup();
-        let (mut s, mut r) = raw(&b);
+        let e = setup();
+        let (mut s, mut r) = raw(&e.b);
         let hello = r#"{"op":"hello","token":"yanlis","session":"s1","agent":"claude","cwd":"/r"}"#;
         writeln!(s, "{hello}").unwrap();
         let mut line = String::new();
@@ -237,18 +636,20 @@ mod tests {
         }
         line.clear();
         assert_eq!(r.read_line(&mut line).unwrap(), 0, "bağlantı kapanmalı");
-        assert!(Client::connect_at(&p, "s1", "claude", Path::new("/r")).is_ok());
+        assert!(Client::connect_at(&e.path, "s1", "claude", Path::new("/r")).is_ok());
     }
 
     fn expect_err_and_eof(payload: &str) {
-        let (_d, _p, b) = setup();
-        let (mut s, mut r) = raw(&b);
+        let e = setup();
+        let (mut s, mut r) = raw(&e.b);
+        let t0 = Instant::now();
         writeln!(s, "{payload}").unwrap();
         let mut line = String::new();
         r.read_line(&mut line).unwrap();
         assert!(matches!(serde_json::from_str::<Response>(&line).unwrap(), Response::Err { .. }), "{line}");
         line.clear();
         assert_eq!(r.read_line(&mut line).unwrap(), 0, "bağlantı kapanmalı");
+        assert!(t0.elapsed() < Duration::from_secs(2), "kapanma zaman aşımına kalmamalı: {:?}", t0.elapsed());
     }
 
     #[test]
@@ -263,21 +664,157 @@ mod tests {
 
     #[test]
     fn unknown_session_rejected() {
-        let (_d, p, _b) = setup();
-        let e = Client::connect_at(&p, "yok", "claude", Path::new("/r")).err().unwrap();
-        assert!(e.contains("bilinmeyen oturum"), "{e}");
+        let e = setup();
+        let err = Client::connect_at(&e.path, "yok", "claude", Path::new("/r")).err().unwrap();
+        assert!(err.contains("bilinmeyen oturum"), "{err}");
     }
 
     #[test]
     fn oversized_line_rejected() {
-        let (_d, p, b) = setup();
-        let (mut s, mut r) = raw(&b);
+        let e = setup();
+        let (mut s, mut r) = raw(&e.b);
         let big = vec![b'a'; MAX_LINE_BYTES + 100];
         let _ = s.write_all(&big);
         let _ = s.write_all(b"\n");
         let mut line = String::new();
         r.read_line(&mut line).unwrap();
         assert!(line.contains("uzun"), "{line}");
-        assert!(Client::connect_at(&p, "s1", "claude", Path::new("/r")).is_ok());
+        assert!(Client::connect_at(&e.path, "s1", "claude", Path::new("/r")).is_ok());
+    }
+
+    #[test]
+    fn handoff_delivered_when_target_idle() {
+        let e = env_with(&[("a", "claude", false), ("b", "codex", false)]);
+        let mut a = e.client("a", "claude");
+        let _b = e.client("b", "codex");
+        let r = handoff_to(&mut a, "b");
+        assert!(matches!(&r, Response::Ok { text } if text.contains("codex") && text.contains("teslim bekliyor")), "{r:?}");
+        e.b.tick();
+        let got = e.host.delivered_to("b");
+        assert_eq!(got.len(), 1);
+        assert!(got[0].contains("görev") && got[0].contains("handoff_done") && got[0].contains(&id_of(&r)), "{}", got[0]);
+        e.b.tick();
+        assert_eq!(e.host.delivered_to("b").len(), 1, "iki kez teslim edilmemeli");
+    }
+
+    #[test]
+    fn handoff_waits_while_target_busy() {
+        let e = env_with(&[("a", "claude", false), ("b", "codex", false)]);
+        let mut a = e.client("a", "claude");
+        let _b = e.client("b", "codex");
+        e.host.idle.lock().unwrap().remove("b");
+        handoff_to(&mut a, "b");
+        e.b.tick();
+        assert!(e.host.delivered_to("b").is_empty());
+        assert_eq!(e.host.pending.lock().unwrap().last(), Some(&("b".to_string(), 1)));
+        e.host.idle.lock().unwrap().insert("b".into());
+        e.b.tick();
+        assert_eq!(e.host.delivered_to("b").len(), 1);
+        assert_eq!(e.host.pending.lock().unwrap().last(), Some(&("b".to_string(), 0)));
+    }
+
+    #[test]
+    fn handoff_by_agent_repo_without_match_says_no_recipient() {
+        let e = env_with(&[("a", "claude", false)]);
+        let mut a = e.client("a", "claude");
+        let r = a
+            .call(&Request::Handoff {
+                target: Target::AgentRepo { agent: None, repo: e.repo_s() },
+                title: "T".into(),
+                task: "x".into(),
+                context: "".into(),
+            })
+            .unwrap();
+        assert!(matches!(&r, Response::Ok { text } if text.starts_with("Alıcı yok")), "{r:?}");
+    }
+
+    #[test]
+    fn closed_target_reports_undeliverable() {
+        let e = env_with(&[("a", "claude", false), ("b", "codex", false)]);
+        let mut a = e.client("a", "claude");
+        let _b = e.client("b", "codex");
+        let r = handoff_to(&mut a, "b");
+        e.host.peers.lock().unwrap().retain(|p| p.session != "b");
+        e.b.tick();
+        e.b.tick();
+        let got = e.host.delivered_to("a");
+        assert_eq!(got.len(), 1);
+        assert!(got[0].contains("teslim edilemedi") && got[0].contains(&id_of(&r)), "{}", got[0]);
+    }
+
+    #[test]
+    fn done_routes_result_to_origin() {
+        let e = env_with(&[("a", "claude", false), ("b", "codex", false)]);
+        let mut a = e.client("a", "claude");
+        let mut b = e.client("b", "codex");
+        let id = id_of(&handoff_to(&mut a, "b"));
+        e.b.tick();
+        let r = b.call(&Request::Done { handoff_id: id.clone(), summary: "bitti".into() }).unwrap();
+        assert_eq!(r, Response::Ok { text: "Sonuç gönderene iletildi.".into() });
+        e.b.tick();
+        let got = e.host.delivered_to("a");
+        assert_eq!(got.len(), 1);
+        assert!(got[0].contains("tamamladı") && got[0].contains("bitti") && got[0].contains(&id), "{}", got[0]);
+    }
+
+    #[test]
+    fn hop_limit_blocks_fourth_link() {
+        let names = ["a", "b", "c", "d", "e"];
+        let e = env_with(&names.map(|n| (n, "claude", false)));
+        let mut cs: Vec<Client> = names.iter().map(|n| e.client(n, "claude")).collect();
+        for i in 0..3 {
+            let r = handoff_to(&mut cs[i], names[i + 1]);
+            assert!(matches!(r, Response::Ok { .. }), "{r:?}");
+            e.b.tick();
+        }
+        match handoff_to(&mut cs[3], "e") {
+            Response::Err { message } => assert!(message.contains('3'), "{message}"),
+            r => panic!("beklenmeyen: {r:?}"),
+        }
+    }
+
+    fn open_req(agent: Option<&str>, repo: &str) -> Request {
+        Request::OpenSession {
+            agent: agent.map(Into::into),
+            repo: repo.into(),
+            title: "T".into(),
+            task: "görev".into(),
+            context: "".into(),
+        }
+    }
+
+    #[test]
+    fn open_session_inherits_sender_bypass() {
+        let e = env_with(&[("a", "claude", true)]);
+        let mut a = e.client("a", "claude");
+        let r = a.call(&open_req(Some("codex"), &e.repo_s())).unwrap();
+        assert!(matches!(&r, Response::Ok { text } if text.contains("Yeni codex oturumu")), "{r:?}");
+        assert_eq!(e.host.opened.lock().unwrap().clone(), vec![("codex".to_string(), e.repo_s(), true)]);
+        // Oturum henüz peers'te değil: ek süre boyunca beklenir, hata dönmez.
+        e.b.tick();
+        assert!(e.host.delivered_to("a").is_empty());
+        e.host.add("term-handoff-test", "codex", true);
+        e.b.tick();
+        assert_eq!(e.host.delivered_to("term-handoff-test").len(), 1);
+    }
+
+    #[test]
+    fn open_session_picks_last_agent_in_repo_when_unspecified() {
+        let e = env_with(&[("a", "claude", false)]);
+        *e.host.last_agent.lock().unwrap() = Some("agy".into());
+        let mut a = e.client("a", "claude");
+        a.call(&open_req(None, &e.repo_s())).unwrap();
+        assert_eq!(e.host.opened.lock().unwrap()[0].0, "agy");
+    }
+
+    #[test]
+    fn endpoint_file_removed_on_shutdown_only_if_ours() {
+        let e = setup();
+        assert!(e.path.exists());
+        e.b.shutdown();
+        assert!(!e.path.exists());
+        std::fs::write(&e.path, r#"{"port":1,"token":"baska"}"#).unwrap();
+        e.b.shutdown();
+        assert!(e.path.exists(), "başkasının dosyası silinmemeli");
     }
 }

@@ -56,6 +56,13 @@ pub fn run() {
                 agents_usage::refresh_managed_agy_hook(&home);
             }
             knowledge::commands::start_background();
+            // Ajanlar arası devir aracısı; başlayamazsa uygulama yine açılır.
+            match handoff::broker::Broker::start(Arc::new(handoff::host::AppHost::new(app.handle().clone()))) {
+                Ok(b) => {
+                    app.manage(b);
+                }
+                Err(e) => eprintln!("Devir aracısı başlatılamadı: {e}"),
+            }
             Ok(())
         })
         .plugin(tauri_plugin_opener::init())
@@ -170,6 +177,9 @@ pub fn run() {
                 // Uygulama kapanınca artık dil sunucusu süreci kalmasın.
                 lsp::stop_all(&app.state::<lsp::LspState>());
                 knowledge::heartbeat::clear();
+                if let Some(b) = app.try_state::<Arc<handoff::broker::Broker>>() {
+                    b.shutdown();
+                }
             }
         });
 }
