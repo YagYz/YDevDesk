@@ -3,7 +3,7 @@ use super::core::{agent_cmd, choose_agent, format_delivery, format_result, next_
 use super::proto::{endpoint_path, Endpoint, Request, Response, MAX_LINE_BYTES};
 use sha2::{Digest, Sha256};
 use std::collections::hash_map::RandomState;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasher, Hasher};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -14,6 +14,8 @@ use std::time::{Duration, Instant};
 
 /// Yeni açılan oturumun `peers`'e girmesi için tanınan süre.
 const OPEN_GRACE: Duration = Duration::from_secs(60);
+/// `hello`'su düşen oturumun yeniden bağlanması için ek süre.
+const RECONNECT_GRACE: Duration = Duration::from_secs(10);
 /// Bekleyen öğe üst sınırı (kontrolsüz büyümeyi önler).
 const MAX_QUEUE: usize = 200;
 
@@ -21,7 +23,8 @@ const MAX_QUEUE: usize = 200;
 pub trait Host: Send + Sync {
     /// Açık terminal oturumları (repo bilgisi broker tarafından `hello`'dan birleştirilir).
     fn peers(&self) -> Vec<Peer>;
-    fn is_idle(&self, session: &str) -> bool;
+    /// `repo`: oturumun `hello`'dan bilinen git kökü (transkript eşlemesi için).
+    fn is_idle(&self, session: &str, repo: Option<&str>) -> bool;
     fn deliver(&self, session: &str, text: &str) -> Result<(), String>;
     fn open_session(&self, agent: &str, repo: &str, bypass: bool) -> Result<String, String>;
     fn mark_pending(&self, session: &str, count: usize);
@@ -41,7 +44,8 @@ struct Me {
 struct HelloInfo {
     agent: String,
     repo: Option<String>,
-    conn: u64,
+    /// Bu oturum için açık MCP bağlantıları; hello yalnızca sonuncu kapanınca düşer.
+    conns: HashSet<u64>,
 }
 
 enum Pending {
@@ -67,6 +71,8 @@ struct State {
     /// handoff id -> (gönderen, alıcı) oturum.
     origin: HashMap<String, (String, String)>,
     opened_at: HashMap<String, Instant>,
+    /// Son bağlantısı kapanan oturumların zamanı (yeniden bağlanma ek süresi için).
+    lost_at: HashMap<String, Instant>,
     last_pending: HashMap<String, usize>,
 }
 
@@ -77,6 +83,8 @@ pub struct Broker {
     path: PathBuf,
     /// Yeni açılan oturuma `hello` için tanınan süre.
     grace: Duration,
+    /// `hello`'su düşen oturumun yeniden bağlanması için tanınan süre.
+    reconnect_grace: Duration,
     state: Mutex<State>,
     next_conn: AtomicU64,
 }
@@ -168,6 +176,7 @@ impl Broker {
             host,
             path: path.to_path_buf(),
             grace,
+            reconnect_grace: if grace == OPEN_GRACE { RECONNECT_GRACE } else { grace },
             state: Mutex::new(State::default()),
             next_conn: AtomicU64::new(1),
         });
@@ -266,7 +275,8 @@ impl Broker {
                 // aksi hâlde düz bir kabuğa yapıştırılan metin komut olarak çalışırdı.
                 let alive = peers.iter().any(|p| p.session == to) && st.hello.contains_key(&to);
                 if !alive {
-                    let grace = st.opened_at.get(&to).map_or(false, |t| now.duration_since(*t) < self.grace);
+                    let grace = st.opened_at.get(&to).map_or(false, |t| now.duration_since(*t) < self.grace)
+                        || st.lost_at.get(&to).map_or(false, |t| now.duration_since(*t) < self.reconnect_grace);
                     if grace {
                         keep.push(item);
                     } else if let Pending::Handoff { h, .. } = &item {
@@ -278,7 +288,7 @@ impl Broker {
                     continue;
                 }
                 // Oturum başına tick'te en fazla bir teslimat; kalanlar sıra bekler.
-                if deliveries.iter().any(|(t, _, _)| *t == to) || !self.host.is_idle(&to) {
+                if deliveries.iter().any(|(t, _, _)| *t == to) || !self.host.is_idle(&to, st.hello.get(&to).and_then(|h| h.repo.as_deref())) {
                     keep.push(item);
                     continue;
                 }
@@ -324,6 +334,8 @@ impl Broker {
             st.hop_of.retain(|s, _| live(s));
             let grace = self.grace;
             st.opened_at.retain(|_, t| now.duration_since(*t) < grace);
+            let rg = self.reconnect_grace;
+            st.lost_at.retain(|_, t| now.duration_since(*t) < rg);
             let mut counts: HashMap<String, usize> = HashMap::new();
             for p in &st.queue {
                 *counts.entry(p.to().to_string()).or_default() += 1;
@@ -352,13 +364,29 @@ impl Broker {
             Request::Hello { .. } => err("hello zaten yapıldı"),
             Request::List => {
                 let st = self.lock();
-                let mut peers = self.merged_peers(&st);
+                // Yalnızca canlı `hello` bağlantısı olan (ajan çalışan) oturumlar listelenir.
+                let mut peers: Vec<Peer> =
+                    self.merged_peers(&st).into_iter().filter(|p| st.hello.contains_key(&p.session)).collect();
                 for p in peers.iter_mut() {
-                    p.idle = self.host.is_idle(&p.session);
+                    p.idle = self.host.is_idle(&p.session, st.hello.get(&p.session).and_then(|h| h.repo.as_deref()));
+                    p.is_self = p.session == me.session;
                 }
                 Response::Peers { peers }
             }
             Request::Handoff { target, title, task, context } => {
+                // Ajan adı küçük harfe çevrilir ve doğrulanır; repo git köküne indirgenir.
+                let target = match target {
+                    Target::AgentRepo { agent, repo } => {
+                        let agent = match agent.map(|a| a.trim().to_lowercase()).filter(|a| !a.is_empty()) {
+                            Some(a) if matches!(a.as_str(), "claude" | "agy" | "codex") => Some(a),
+                            Some(a) => return err(format!("Geçersiz ajan: {a} (claude, agy veya codex olmalı)")),
+                            None => None,
+                        };
+                        let repo = repo_root(Path::new(&repo)).unwrap_or(repo);
+                        Target::AgentRepo { agent, repo }
+                    }
+                    t => t,
+                };
                 let mut st = self.lock();
                 let hop = match next_hop(st.hop_of.get(&me.session).copied().unwrap_or(0)) {
                     Ok(h) => h,
@@ -370,7 +398,7 @@ impl Broker {
                 let peers = self.merged_peers(&st);
                 // Yalnızca canlı `hello` bağlantısı olan oturumlar hedef olabilir.
                 let reachable: Vec<Peer> = peers.iter().filter(|p| st.hello.contains_key(&p.session)).cloned().collect();
-                let idle = |s: &str| self.host.is_idle(s);
+                let idle = |s: &str| self.host.is_idle(s, st.hello.get(s).and_then(|h| h.repo.as_deref()));
                 let Some(to) = route(&reachable, &me.session, &target, &idle) else {
                     let what = match &target {
                         Target::AgentRepo { repo, .. } => repo.clone(),
@@ -391,6 +419,11 @@ impl Broker {
                 Response::Ok { text: format!("↪ {to_label} ajanına devredildi: \"{title}\" (teslim bekliyor, id {id})") }
             }
             Request::OpenSession { agent, repo, title, task, context } => {
+                let agent = match agent.map(|a| a.trim().to_lowercase()).filter(|a| !a.is_empty()) {
+                    Some(a) if matches!(a.as_str(), "claude" | "agy" | "codex") => Some(a),
+                    Some(a) => return err(format!("Geçersiz ajan: {a} (claude, agy veya codex olmalı)")),
+                    None => None,
+                };
                 let rp = Path::new(&repo);
                 if !rp.is_absolute() || !rp.is_dir() {
                     return err(format!("repo mutlak yol ve var olan bir dizin olmalı: {repo}"));
@@ -474,8 +507,16 @@ impl Broker {
         // Bağlantı düştü: bu bağlantının bildirdiği repo bilgisini sil.
         if let Some(m) = me {
             let mut st = self.lock();
-            if st.hello.get(&m.session).map_or(false, |h| h.conn == conn) {
+            let last = match st.hello.get_mut(&m.session) {
+                Some(h) => {
+                    h.conns.remove(&conn);
+                    h.conns.is_empty()
+                }
+                None => false,
+            };
+            if last {
                 st.hello.remove(&m.session);
+                st.lost_at.insert(m.session.clone(), Instant::now());
             }
         }
     }
@@ -541,10 +582,19 @@ impl Broker {
                             send(&mut writer, &err("bilinmeyen oturum"));
                             return;
                         }
-                        self.lock().hello.insert(
-                            session.clone(),
-                            HelloInfo { agent: agent.clone(), repo: repo_root(Path::new(&cwd)), conn },
-                        );
+                        {
+                            let mut st = self.lock();
+                            let repo = repo_root(Path::new(&cwd));
+                            let h = st.hello.entry(session.clone()).or_insert_with(|| HelloInfo {
+                                agent: agent.clone(),
+                                repo: repo.clone(),
+                                conns: HashSet::new(),
+                            });
+                            h.agent = agent.clone();
+                            h.repo = repo;
+                            h.conns.insert(conn);
+                            st.lost_at.remove(&session);
+                        }
                         *me = Some(Me { session, agent });
                         if let Some(c) = &ctl {
                             let _ = c.set_read_timeout(None);
@@ -591,7 +641,7 @@ mod tests {
     }
     impl Fake {
         fn add(&self, s: &str, agent: &str, bypass: bool) {
-            self.peers.lock().unwrap().push(Peer { session: s.into(), agent: agent.into(), repo: None, bypass, idle: false });
+            self.peers.lock().unwrap().push(Peer { session: s.into(), agent: agent.into(), repo: None, bypass, idle: false, is_self: false });
             self.idle.lock().unwrap().insert(s.into());
         }
         fn delivered_to(&self, s: &str) -> Vec<String> {
@@ -600,7 +650,7 @@ mod tests {
     }
     impl Host for Fake {
         fn peers(&self) -> Vec<Peer> { self.peers.lock().unwrap().clone() }
-        fn is_idle(&self, s: &str) -> bool { self.idle.lock().unwrap().contains(s) }
+        fn is_idle(&self, s: &str, _: Option<&str>) -> bool { self.idle.lock().unwrap().contains(s) }
         fn deliver(&self, s: &str, t: &str) -> Result<(), String> {
             self.delivered.lock().unwrap().push((s.into(), t.into()));
             Ok(())
@@ -878,6 +928,107 @@ mod tests {
         let mut a = e.client("a", "claude");
         a.call(&open_req(None, &e.repo_s())).unwrap();
         assert_eq!(e.host.opened.lock().unwrap()[0].0, "agy");
+    }
+
+    #[test]
+    fn list_only_hello_peers_and_marks_self() {
+        let e = env_with(&[("a", "claude", false), ("b", "codex", false), ("sh", "shell", false)]);
+        let mut a = e.client("a", "claude");
+        let _b = e.client("b", "codex");
+        match a.call(&Request::List).unwrap() {
+            Response::Peers { peers } => {
+                let mut names: Vec<_> = peers.iter().map(|p| (p.session.as_str(), p.is_self)).collect();
+                names.sort();
+                assert_eq!(names, vec![("a", true), ("b", false)]);
+            }
+            r => panic!("{r:?}"),
+        }
+    }
+
+    #[test]
+    fn second_connection_close_keeps_hello() {
+        let e = env_with(&[("a", "claude", false), ("b", "codex", false)]);
+        let mut a = e.client("a", "claude");
+        let _b1 = e.client("b", "codex");
+        let b2 = e.client("b", "codex");
+        drop(b2);
+        std::thread::sleep(Duration::from_millis(100));
+        let r = handoff_to(&mut a, "b");
+        assert!(matches!(&r, Response::Ok { text } if text.contains("teslim bekliyor")), "{r:?}");
+        e.b.tick();
+        assert_eq!(e.host.delivered_to("b").len(), 1);
+    }
+
+    #[test]
+    fn lost_hello_gets_reconnect_grace() {
+        let d = tempfile::tempdir().unwrap();
+        let repo = d.path().join("repo");
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        let host = Arc::new(Fake::default());
+        host.add("a", "claude", false);
+        host.add("b", "codex", false);
+        let path = d.path().join("handoff.json");
+        let br = Broker::start_at_grace(host.clone(), &path, Duration::from_millis(300)).unwrap();
+        let mut a = Client::connect_at(&path, "a", "claude", &repo).unwrap();
+        let b = Client::connect_at(&path, "b", "codex", &repo).unwrap();
+        handoff_to(&mut a, "b");
+        drop(b);
+        std::thread::sleep(Duration::from_millis(50));
+        br.tick();
+        assert!(host.delivered.lock().unwrap().is_empty(), "ek süre içinde hata verilmemeli");
+        // Yeniden bağlanınca teslim edilir.
+        let _b2 = Client::connect_at(&path, "b", "codex", &repo).unwrap();
+        br.tick();
+        assert_eq!(host.delivered_to("b").len(), 1);
+    }
+
+    #[test]
+    fn lost_hello_fails_after_grace() {
+        let d = tempfile::tempdir().unwrap();
+        let repo = d.path().join("repo");
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        let host = Arc::new(Fake::default());
+        host.add("a", "claude", false);
+        host.add("b", "codex", false);
+        let path = d.path().join("handoff.json");
+        let br = Broker::start_at_grace(host.clone(), &path, Duration::from_millis(100)).unwrap();
+        let mut a = Client::connect_at(&path, "a", "claude", &repo).unwrap();
+        let b = Client::connect_at(&path, "b", "codex", &repo).unwrap();
+        handoff_to(&mut a, "b");
+        drop(b);
+        std::thread::sleep(Duration::from_millis(200));
+        br.tick();
+        br.tick();
+        assert!(host.delivered_to("a")[0].contains("teslim edilemedi"));
+    }
+
+    #[test]
+    fn repo_target_normalized_to_git_root() {
+        let e = env_with(&[("a", "claude", false), ("b", "codex", false)]);
+        let sub = e.repo.join("src/deep");
+        std::fs::create_dir_all(&sub).unwrap();
+        let mut a = e.client("a", "claude");
+        let _b = e.client("b", "codex");
+        let r = a
+            .call(&Request::Handoff {
+                target: Target::AgentRepo { agent: Some("CODEX".into()), repo: format!("{}/", sub.display()) },
+                title: "T".into(),
+                task: "x".into(),
+                context: "".into(),
+            })
+            .unwrap();
+        assert!(matches!(&r, Response::Ok { text } if text.contains("teslim bekliyor")), "{r:?}");
+        let r = a
+            .call(&Request::Handoff {
+                target: Target::AgentRepo { agent: Some("bash".into()), repo: e.repo_s() },
+                title: "T".into(),
+                task: "x".into(),
+                context: "".into(),
+            })
+            .unwrap();
+        assert!(matches!(&r, Response::Err { message } if message.contains("Geçersiz ajan")), "{r:?}");
+        let r = a.call(&open_req(Some("bash"), &e.repo_s())).unwrap();
+        assert!(matches!(&r, Response::Err { message } if message.contains("Geçersiz ajan")), "{r:?}");
     }
 
     #[test]

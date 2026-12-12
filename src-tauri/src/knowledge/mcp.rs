@@ -850,10 +850,10 @@ mod tests {
         fn peers(&self) -> Vec<crate::handoff::core::Peer> {
             ["me", "peer"]
                 .iter()
-                .map(|s| crate::handoff::core::Peer { session: s.to_string(), agent: "claude".into(), repo: None, bypass: false, idle: false })
+                .map(|s| crate::handoff::core::Peer { session: s.to_string(), agent: "claude".into(), repo: None, bypass: false, idle: false, is_self: false })
                 .collect()
         }
-        fn is_idle(&self, _: &str) -> bool { true }
+        fn is_idle(&self, _: &str, _: Option<&str>) -> bool { true }
         fn deliver(&self, _: &str, _: &str) -> Result<(), String> { Ok(()) }
         fn open_session(&self, _: &str, _: &str, _: bool) -> Result<String, String> { Ok("term-new".into()) }
         fn mark_pending(&self, _: &str, _: usize) {}

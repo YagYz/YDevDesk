@@ -14,6 +14,9 @@ pub struct Peer {
     /// Boşta mı (yalnızca `List` yanıtında broker doldurur).
     #[serde(default)]
     pub idle: bool,
+    /// İsteği yapan oturumun kendisi (yalnızca `List` yanıtında).
+    #[serde(default)]
+    pub is_self: bool,
 }
 
 /// Devir hedefi: doğrudan oturum ya da (ajan, repo) çifti.
@@ -45,7 +48,7 @@ pub fn route(peers: &[Peer], from: &str, target: &Target, idle: &dyn Fn(&str) ->
             let cands: Vec<&Peer> = peers
                 .iter()
                 .filter(|p| p.session != from)
-                .filter(|p| p.repo.as_deref() == Some(repo.as_str()))
+                .filter(|p| p.repo.as_deref().map_or(false, |r| Path::new(r) == Path::new(repo.as_str())))
                 .filter(|p| agent.as_deref().map_or(true, |a| p.agent == a))
                 .collect();
             cands
@@ -159,7 +162,7 @@ mod tests {
     use super::*;
 
     fn p(s: &str, a: &str, r: Option<&str>) -> Peer {
-        Peer { session: s.into(), agent: a.into(), repo: r.map(Into::into), bypass: false, idle: false }
+        Peer { session: s.into(), agent: a.into(), repo: r.map(Into::into), bypass: false, idle: false, is_self: false }
     }
     fn tgt(agent: Option<&str>, repo: &str) -> Target {
         Target::AgentRepo { agent: agent.map(Into::into), repo: repo.into() }
@@ -182,6 +185,13 @@ mod tests {
     fn route_filters_agent_when_given() {
         let peers = [p("s", "claude", Some("/r")), p("a", "codex", Some("/r")), p("b", "agy", Some("/r"))];
         assert_eq!(route(&peers, "s", &tgt(Some("agy"), "/r"), &|_| false), Some("b".into()));
+    }
+
+    #[test]
+    fn route_repo_compare_ignores_trailing_slash() {
+        let peers = [p("s", "claude", Some("/r")), p("a", "codex", Some("/r/x"))];
+        assert_eq!(route(&peers, "s", &tgt(None, "/r/x/"), &|_| false), Some("a".into()));
+        assert_eq!(route(&peers, "s", &tgt(None, "/r/xy"), &|_| false), None);
     }
 
     #[test]

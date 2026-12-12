@@ -4,17 +4,24 @@ use super::core::{agent_cmd, Peer};
 use crate::pty::{self, TerminalState};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Instant;
+use crate::agents_sessions::ActiveAgentSession;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
 pub struct AppHost {
     app: AppHandle,
     counter: AtomicU64,
+    /// Disk tarama sonucu önbelleği (en az 2 sn).
+    cache: Mutex<Option<(Instant, Vec<ActiveAgentSession>)>>,
 }
+
+/// Transkript önbelleği ömrü.
+const CACHE_TTL: Duration = Duration::from_secs(2);
 
 impl AppHost {
     pub fn new(app: AppHandle) -> Self {
-        AppHost { app, counter: AtomicU64::new(0) }
+        AppHost { app, counter: AtomicU64::new(0), cache: Mutex::new(None) }
     }
 }
 
@@ -27,19 +34,63 @@ fn newest_agent_under(repo: &str, sessions: &[crate::agents_sessions::ActiveAgen
         .map(|s| s.agent.clone())
 }
 
+/// Transkripte göre ajan boşta mı? İzin sorusunda bekleyen ajan PTY'de sessizdir ama transkriptte
+/// "çalışıyor" görünür. Bypass oturumlarında izin sorusu yoktur: yalnızca PTY sessizliği yeter.
+/// Eşleşme yoksa ya da repo bilinmiyorsa (bypass değilse) güvenli tarafta kalıp meşgul sayılır.
+fn transcript_idle(sessions: &[ActiveAgentSession], agent: &str, repo: Option<&str>, bypass: bool) -> bool {
+    if bypass {
+        return true;
+    }
+    let Some(repo) = repo else { return false };
+    let mut matched = sessions
+        .iter()
+        .filter(|s| s.agent == agent && s.cwd.as_deref().map_or(false, |c| Path::new(c).starts_with(repo)))
+        .peekable();
+    if matched.peek().is_none() {
+        return false;
+    }
+    !matched.any(|s| s.is_working)
+}
+
+impl AppHost {
+    fn sessions_cached(&self) -> Vec<ActiveAgentSession> {
+        let mut c = self.cache.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some((t, v)) = c.as_ref() {
+            if t.elapsed() < CACHE_TTL {
+                return v.clone();
+            }
+        }
+        let v = crate::agents_sessions::recent_sessions();
+        *c = Some((Instant::now(), v.clone()));
+        v
+    }
+}
+
 impl Host for AppHost {
     fn peers(&self) -> Vec<Peer> {
         let state = self.app.state::<TerminalState>();
         let act = state.activity.lock().unwrap_or_else(|p| p.into_inner());
         act.iter()
-            .map(|(id, a)| Peer { session: id.clone(), agent: a.agent.clone(), repo: None, bypass: a.bypass, idle: false })
+            .map(|(id, a)| Peer { session: id.clone(), agent: a.agent.clone(), repo: None, bypass: a.bypass, idle: false, is_self: false })
             .collect()
     }
 
-    fn is_idle(&self, session: &str) -> bool {
-        let state = self.app.state::<TerminalState>();
-        let act = state.activity.lock().unwrap_or_else(|p| p.into_inner());
-        act.get(session).map_or(false, |a| pty::is_idle(a, Instant::now()))
+    fn is_idle(&self, session: &str, repo: Option<&str>) -> bool {
+        let (pty_idle, agent, bypass) = {
+            let state = self.app.state::<TerminalState>();
+            let act = state.activity.lock().unwrap_or_else(|p| p.into_inner());
+            match act.get(session) {
+                Some(a) => (pty::is_idle(a, Instant::now()), a.agent.clone(), a.bypass),
+                None => return false,
+            }
+        };
+        if !pty_idle {
+            return false;
+        }
+        if bypass {
+            return true;
+        }
+        transcript_idle(&self.sessions_cached(), &agent, repo, bypass)
     }
 
     fn deliver(&self, session: &str, text: &str) -> Result<(), String> {
@@ -77,5 +128,52 @@ impl Host for AppHost {
             .get("handoff_default_agent")?
             .as_str()
             .map(str::to_string)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sess(agent: &str, cwd: Option<&str>, ago: u64, working: bool) -> ActiveAgentSession {
+        ActiveAgentSession {
+            session_id: "x".into(),
+            full_session_id: "x".into(),
+            agent: agent.into(),
+            title: String::new(),
+            cwd: cwd.map(Into::into),
+            is_active: true,
+            is_working: working,
+            model: String::new(),
+            last_tool: String::new(),
+            updated_ago_secs: ago,
+            subagent_count: 0,
+        }
+    }
+
+    #[test]
+    fn newest_agent_under_picks_newest_in_repo() {
+        let s = [
+            sess("codex", Some("/r/sub"), 50, false),
+            sess("agy", Some("/r"), 10, false),
+            sess("claude", Some("/baska"), 1, false),
+            sess("claude", Some("/rx"), 2, false),
+            sess("claude", None, 3, false),
+        ];
+        assert_eq!(newest_agent_under("/r", &s), Some("agy".into()));
+        assert_eq!(newest_agent_under("/yok", &s), None);
+    }
+
+    #[test]
+    fn transcript_idle_rules() {
+        let idle = [sess("claude", Some("/r"), 30, false)];
+        let working = [sess("claude", Some("/r/a"), 1, true), sess("claude", Some("/r"), 90, false)];
+        assert!(transcript_idle(&idle, "claude", Some("/r"), false));
+        assert!(!transcript_idle(&working, "claude", Some("/r"), false));
+        // Eşleşme yok / repo bilinmiyor: bypass değilse meşgul.
+        assert!(!transcript_idle(&idle, "codex", Some("/r"), false));
+        assert!(!transcript_idle(&idle, "claude", None, false));
+        // Bypass: izin sorusu yok, yalnızca PTY sessizliği.
+        assert!(transcript_idle(&working, "claude", Some("/r"), true));
     }
 }
