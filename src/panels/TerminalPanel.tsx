@@ -10,7 +10,7 @@ export default function TerminalPanel({ api, params }: IDockviewPanelProps<Termi
     const container = ref.current;
     if (!container) return;
     const id = api.id;
-    terminalManager.attach(id, container, params?.initCmd);
+    terminalManager.attach(id, container, params?.initCmd, params?.cwd);
 
     let raf = 0;
     let settleTimer = 0;

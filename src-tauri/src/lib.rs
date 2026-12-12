@@ -64,6 +64,7 @@ pub fn run() {
         .manage(lsp::LspState::default())
         .manage(TerminalState {
             sessions: Arc::new(Mutex::new(HashMap::new())),
+            activity: Arc::new(Mutex::new(HashMap::new())),
         })
         .invoke_handler(tauri::generate_handler![
             pty::start_pty,

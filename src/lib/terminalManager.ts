@@ -92,10 +92,10 @@ class TerminalManager {
     return this.entries.has(id);
   }
 
-  attach(id: string, container: HTMLElement, initCmd?: string): void {
+  attach(id: string, container: HTMLElement, initCmd?: string, cwd?: string): void {
     let entry = this.entries.get(id);
     if (!entry) {
-      entry = this.create(id, initCmd);
+      entry = this.create(id, initCmd, cwd);
     }
     if (!entry.opened) {
       entry.term.open(container);
@@ -186,7 +186,7 @@ class TerminalManager {
     }, 80);
   }
 
-  private create(id: string, initCmd?: string): Entry {
+  private create(id: string, initCmd?: string, cwd?: string): Entry {
     const term = new Terminal({
       cursorBlink: true,
       fontFamily: FONT,
@@ -235,13 +235,13 @@ class TerminalManager {
       invoke("resize_pty", { sessionId: id, cols, rows }).catch(() => {});
     });
 
-    this.start(id, entry, initCmd).catch((e) => {
+    this.start(id, entry, initCmd, cwd).catch((e) => {
       term.write(`\r\n\x1b[31m[${friendlyErrorMessage(e, "pty")}]\x1b[0m\r\n`);
     });
     return entry;
   }
 
-  private async start(id: string, entry: Entry, initCmd?: string): Promise<void> {
+  private async start(id: string, entry: Entry, initCmd?: string, cwd?: string): Promise<void> {
     // Önce dinleyiciler kaydedilir, böylece ilk çıktı kaçmaz.
     const unData = await listen<string>(`pty-data-${id}`, (ev) => {
       if (!entry.disposed) entry.term.write(ev.payload);
@@ -267,6 +267,7 @@ class TerminalManager {
       cols: entry.term.cols,
       rows: entry.term.rows,
       initCmd: initCmd ?? null,
+      cwd: cwd ?? null,
     });
     if (entry.disposed) {
       invoke("close_pty", { sessionId: id }).catch(() => {});

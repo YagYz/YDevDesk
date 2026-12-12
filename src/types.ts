@@ -163,6 +163,7 @@ export type HubStatus = "unconfigured" | "loading" | "ok" | "error";
 
 export type TerminalParams = {
   initCmd?: string;
+  cwd?: string;
   kind?: "shell" | "agent" | "server";
 };
 
