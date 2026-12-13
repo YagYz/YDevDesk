@@ -12,7 +12,16 @@ pub enum Request {
     Hello { token: String, session: String, agent: String, cwd: String },
     List,
     Handoff { target: Target, title: String, task: String, context: String },
-    OpenSession { agent: Option<String>, repo: String, title: String, task: String, context: String },
+    OpenSession {
+        agent: Option<String>,
+        /// İsteğe bağlı model (`--model`); eski istemciler göndermez.
+        #[serde(default)]
+        model: Option<String>,
+        repo: String,
+        title: String,
+        task: String,
+        context: String,
+    },
     Done { handoff_id: String, summary: String },
 }
 

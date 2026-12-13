@@ -159,9 +159,8 @@ pub(crate) fn init_shell_args(shell: &str, init_cmd: &str) -> Vec<String> {
 /// Ajan adı `init_cmd`'nin ilk sözcüğünün taban adından çıkarılır; tanınmazsa `shell`.
 pub(crate) fn knowledge_env(session_id: &str, init_cmd: Option<&str>) -> Vec<(String, String)> {
     let agent = agent_name(init_cmd);
-    let bin = std::env::current_exe()
-        .map(|p| p.to_string_lossy().to_string())
-        .unwrap_or_default();
+    // AppImage'da `current_exe()` her açılışta değişen `/tmp/.mount_*` yolunu verir; kalıcı yol `$APPIMAGE`.
+    let bin = crate::knowledge::agent_setup::exe_path();
     vec![
         ("YDEVDESK_SESSION".to_string(), session_id.to_string()),
         ("YDEVDESK_AGENT".to_string(), agent.to_string()),

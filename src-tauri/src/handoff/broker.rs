@@ -26,7 +26,9 @@ pub trait Host: Send + Sync {
     /// `repo`: oturumun `hello`'dan bilinen git kökü (transkript eşlemesi için).
     fn is_idle(&self, session: &str, repo: Option<&str>) -> bool;
     fn deliver(&self, session: &str, text: &str) -> Result<(), String>;
-    fn open_session(&self, agent: &str, repo: &str, bypass: bool) -> Result<String, String>;
+    fn open_session(&self, agent: &str, repo: &str, bypass: bool, model: Option<&str>) -> Result<String, String>;
+    /// Ajanın YDevDesk MCP kaydı var mı. Yoksa açılan oturum hiç `hello` göndermez; devir hemen reddedilir.
+    fn mcp_ready(&self, agent: &str) -> bool;
     fn mark_pending(&self, session: &str, count: usize);
     /// Bu repoda (veya altında) en son çalışan ajan.
     fn last_agent_in_repo(&self, repo: &str) -> Option<String>;
@@ -451,7 +453,13 @@ impl Broker {
                 });
                 Response::Ok { text: format!("↪ {to_label} ajanına devredildi: \"{title}\" (teslim bekliyor, id {id})") }
             }
-            Request::OpenSession { agent, repo, title, task, context } => {
+            Request::OpenSession { agent, model, repo, title, task, context } => {
+                let model = model.map(|m| m.trim().to_string()).filter(|m| !m.is_empty());
+                if let Some(m) = &model {
+                    if !super::core::valid_model(m) {
+                        return err(format!("Geçersiz model adı: {m}"));
+                    }
+                }
                 let agent = match agent.map(|a| a.trim().to_lowercase()).filter(|a| !a.is_empty()) {
                     Some(a) if matches!(a.as_str(), "claude" | "agy" | "codex") => Some(a),
                     Some(a) => return err(format!("Geçersiz ajan: {a} (claude, agy veya codex olmalı)")),
@@ -487,10 +495,16 @@ impl Broker {
                     self.host.default_handoff_agent().as_deref(),
                     &sender_agent,
                 );
-                if agent_cmd(&chosen, bypass).is_none() {
+                if agent_cmd(&chosen, bypass, model.as_deref()).is_none() {
                     return err(format!("Desteklenmeyen ajan: {chosen}"));
                 }
-                let new_session = match self.host.open_session(&chosen, &repo, bypass) {
+                if !self.host.mcp_ready(&chosen) {
+                    return err(format!(
+                        "{chosen} ajanında YDevDesk MCP kaydı yok; açılan oturum işi alamaz. \
+                         Kullanıcıdan YDevDesk'te Oturum > Ajan Kurulumu (Bilgi Ağı) ile {chosen} için kurulumu yapmasını iste, sonra tekrar dene."
+                    ));
+                }
+                let new_session = match self.host.open_session(&chosen, &repo, bypass, model.as_deref()) {
                     Ok(s) => s,
                     Err(e) => return err(format!("Oturum açılamadı: {e}")),
                 };
@@ -668,7 +682,8 @@ mod tests {
         peers: Mutex<Vec<Peer>>,
         idle: Mutex<HashSet<String>>,
         delivered: Mutex<Vec<(String, String)>>,
-        opened: Mutex<Vec<(String, String, bool)>>,
+        opened: Mutex<Vec<(String, String, bool, Option<String>)>>,
+        no_mcp: Mutex<HashSet<String>>,
         pending: Mutex<Vec<(String, usize)>>,
         last_agent: Mutex<Option<String>>,
     }
@@ -688,10 +703,11 @@ mod tests {
             self.delivered.lock().unwrap().push((s.into(), t.into()));
             Ok(())
         }
-        fn open_session(&self, a: &str, r: &str, b: bool) -> Result<String, String> {
-            self.opened.lock().unwrap().push((a.into(), r.into(), b));
+        fn open_session(&self, a: &str, r: &str, b: bool, m: Option<&str>) -> Result<String, String> {
+            self.opened.lock().unwrap().push((a.into(), r.into(), b, m.map(Into::into)));
             Ok("term-handoff-test".into())
         }
+        fn mcp_ready(&self, a: &str) -> bool { !self.no_mcp.lock().unwrap().contains(a) }
         fn mark_pending(&self, s: &str, c: usize) { self.pending.lock().unwrap().push((s.into(), c)); }
         fn last_agent_in_repo(&self, _: &str) -> Option<String> { self.last_agent.lock().unwrap().clone() }
         fn default_handoff_agent(&self) -> Option<String> { None }
@@ -928,6 +944,7 @@ mod tests {
     fn open_req(agent: Option<&str>, repo: &str) -> Request {
         Request::OpenSession {
             agent: agent.map(Into::into),
+            model: None,
             repo: repo.into(),
             title: "T".into(),
             task: "görev".into(),
@@ -941,7 +958,7 @@ mod tests {
         let mut a = e.client("a", "claude");
         let r = a.call(&open_req(Some("codex"), &e.repo_s())).unwrap();
         assert!(matches!(&r, Response::Ok { text } if text.contains("Yeni codex oturumu")), "{r:?}");
-        assert_eq!(e.host.opened.lock().unwrap().clone(), vec![("codex".to_string(), e.repo_s(), true)]);
+        assert_eq!(e.host.opened.lock().unwrap().clone(), vec![("codex".to_string(), e.repo_s(), true, None)]);
         // Oturum henüz peers'te değil: ek süre boyunca beklenir, hata dönmez.
         e.b.tick();
         assert!(e.host.delivered_to("a").is_empty());
@@ -952,6 +969,35 @@ mod tests {
         let _n = e.client("term-handoff-test", "codex");
         e.b.tick();
         assert_eq!(e.host.delivered_to("term-handoff-test").len(), 1);
+    }
+
+    #[test]
+    fn open_session_passes_model() {
+        let e = env_with(&[("a", "claude", false)]);
+        let mut a = e.client("a", "claude");
+        let mut req = open_req(Some("agy"), &e.repo_s());
+        if let Request::OpenSession { model, .. } = &mut req {
+            *model = Some("gemini-4-neon-high".into());
+        }
+        let r = a.call(&req).unwrap();
+        assert!(matches!(&r, Response::Ok { .. }), "{r:?}");
+        assert_eq!(e.host.opened.lock().unwrap()[0].3.as_deref(), Some("gemini-4-neon-high"));
+        if let Request::OpenSession { model, .. } = &mut req {
+            *model = Some("x; rm -rf /".into());
+        }
+        let r = a.call(&req).unwrap();
+        assert!(matches!(&r, Response::Err { message } if message.contains("Geçersiz model")), "{r:?}");
+        assert_eq!(e.host.opened.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn open_session_fails_fast_without_mcp() {
+        let e = env_with(&[("a", "claude", true)]);
+        e.host.no_mcp.lock().unwrap().insert("agy".into());
+        let mut a = e.client("a", "claude");
+        let r = a.call(&open_req(Some("agy"), &e.repo_s())).unwrap();
+        assert!(matches!(&r, Response::Err { message } if message.contains("MCP kaydı yok")), "{r:?}");
+        assert!(e.host.opened.lock().unwrap().is_empty(), "MCP'siz ajan için sekme açılmamalı");
     }
 
     #[test]

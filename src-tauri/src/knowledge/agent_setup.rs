@@ -711,6 +711,49 @@ pub(crate) fn remove_with(home: &Path, bin: &str, agents: &[AgentId], cli: &dyn 
         .collect()
 }
 
+/// CLI'si kurulu ajanlardan MCP kaydı veya kural bloğu eksik/eski olanlar (açılış güncelleme penceresi için).
+/// Elle çözülmesi gereken hatalı durumlar (bozuk dosya, CLI yok) listelenmez: her açılışta boşuna sorulmasın.
+pub(crate) fn drift_with(home: &Path, bin: &str, cli: &dyn Cli) -> Vec<AgentPreview> {
+    let found: Vec<AgentId> = ALL.iter().copied().filter(|&a| cli.found(a)).collect();
+    preview_with(home, bin, &found, cli)
+        .into_iter()
+        .filter(|p| {
+            p.error.is_none()
+                && (matches!(p.mcp_action.as_str(), "add" | "update") || matches!(p.rules_action.as_str(), "add" | "update"))
+        })
+        .collect()
+}
+
+/// Ajanın `ydevdesk-knowledge` MCP kaydının gösterdiği komut (kayıt yoksa / okunamazsa None).
+fn mcp_command_of(home: &Path, a: AgentId) -> Option<String> {
+    let json_cmd = |path: &Path| -> Option<String> {
+        let root = read_json_obj(path).ok()??;
+        let cmd = servers_of(&root, path).ok()??.get(MCP_NAME)?.get("command")?.as_str()?.to_string();
+        Some(cmd)
+    };
+    match a {
+        AgentId::Claude => json_cmd(&claude_json(home)),
+        AgentId::Agy => json_cmd(&agy_mcp_path(home)),
+        AgentId::Codex => {
+            let text = read_text(&codex_config(home)).ok()??;
+            let parsed: toml::Table = toml::from_str(&text).ok()?;
+            let cmd = parsed.get("mcp_servers")?.as_table()?.get(MCP_NAME)?.as_table()?.get("command")?.as_str()?;
+            Some(cmd.to_string())
+        }
+    }
+}
+
+/// Ajanın MCP kaydı var ve gösterdiği ikili diskte mevcut mu (yolun bu kurulumla aynı olması gerekmez).
+/// Kayıt yoksa ajan devir alamaz: MCP süreci hiç başlamaz, broker'a `hello` gelmez.
+pub fn mcp_registered(home: &Path, agent: &str) -> bool {
+    AgentId::parse(agent)
+        .and_then(|a| mcp_command_of(home, a))
+        .map_or(false, |c| Path::new(&c).is_file())
+}
+
+pub fn drift(home: &Path, bin: &str) -> Vec<AgentPreview> {
+    drift_with(home, bin, &RealCli)
+}
 pub fn status(home: &Path, bin: &str) -> Vec<AgentSetupStatus> {
     status_with(home, bin, &RealCli)
 }
@@ -1050,5 +1093,41 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(&home);
         eprintln!("kontrol edilen gerçek dosya sayısı: {checked}");
+    }
+
+    #[test]
+    fn drift_lists_missing_then_clears_after_apply() {
+        let home = tmp_home("drift");
+        let cli = FakeCli::new(true);
+        let d = drift_with(&home, "/b/yd", &cli);
+        assert_eq!(d.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["claude", "codex", "agy"]);
+        // Claude kaydı `claude mcp add` ile yapılır (sahte CLI dosya yazmaz): JSON'u elle yaz.
+        apply_with(&home, "/b/yd", &[AgentId::Codex, AgentId::Agy], &cli);
+        std::fs::write(claude_json(&home), json!({"mcpServers": {MCP_NAME: {"command":"/b/yd","args":["--mcp"]}}}).to_string()).unwrap();
+        apply_rules(&rules_path(&home, AgentId::Claude)).unwrap();
+        assert!(drift_with(&home, "/b/yd", &cli).is_empty(), "güncel kurulumda pencere açılmamalı");
+        // İkili yeri değişti (ör. dev → AppImage): eski yolu gösteren kayıtlar yeniden listelenir.
+        let moved = drift_with(&home, "/yeni/yd", &cli);
+        assert_eq!(moved.len(), 3);
+        assert!(moved.iter().all(|p| p.mcp_action == "update"));
+        assert!(drift_with(&home, "/b/yd", &FakeCli::new(false)).is_empty(), "CLI yoksa sorulmaz");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn mcp_registered_requires_existing_binary() {
+        let home = tmp_home("registered");
+        assert!(!mcp_registered(&home, "agy"));
+        let bin = home.join("yd");
+        std::fs::write(&bin, "").unwrap();
+        let cli = FakeCli::new(true);
+        apply_with(&home, &bin.to_string_lossy(), &[AgentId::Agy, AgentId::Codex], &cli);
+        assert!(mcp_registered(&home, "agy"));
+        assert!(mcp_registered(&home, "codex"));
+        assert!(!mcp_registered(&home, "claude"));
+        assert!(!mcp_registered(&home, "bash"));
+        std::fs::remove_file(&bin).unwrap();
+        assert!(!mcp_registered(&home, "agy"), "silinmiş ikiliyi gösteren kayıt sayılmaz");
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

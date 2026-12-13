@@ -99,8 +99,15 @@ impl Host for AppHost {
         pty::deliver(&state, session, text)
     }
 
-    fn open_session(&self, agent: &str, repo: &str, bypass: bool) -> Result<String, String> {
-        let init_cmd = agent_cmd(agent, bypass).ok_or_else(|| format!("Desteklenmeyen ajan: {agent}"))?;
+    fn mcp_ready(&self, agent: &str) -> bool {
+        match dirs::home_dir() {
+            Some(home) => crate::knowledge::agent_setup::mcp_registered(&home, agent),
+            None => true, // home bilinmiyorsa engelleme; eski davranış (ek süre sonunda hata) geçerli
+        }
+    }
+
+    fn open_session(&self, agent: &str, repo: &str, bypass: bool, model: Option<&str>) -> Result<String, String> {
+        let init_cmd = agent_cmd(agent, bypass, model).ok_or_else(|| format!("Desteklenmeyen ajan: {agent}"))?;
         let n = self.counter.fetch_add(1, Ordering::Relaxed);
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

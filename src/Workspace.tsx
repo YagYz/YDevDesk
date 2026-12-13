@@ -25,6 +25,7 @@ import { ReleaseNotesModal } from "./components/ReleaseNotesModal";
 import { useReleaseNotes } from "./lib/useReleaseNotes";
 import { RELEASE_NOTES } from "./lib/releaseNotes";
 import { AgentSetupModal } from "./components/AgentSetupModal";
+import { McpUpdateModal } from "./components/McpUpdateModal";
 import { SyncSetupModal, shouldShowSyncSetupOnLaunch } from "./components/SyncSettingsContent";
 import { api } from "./lib/tauri";
 import { KnowledgeModal } from "./components/KnowledgeModal";
@@ -36,7 +37,7 @@ import {
   snapshotFromDockview,
   type RecoverySnapshot,
 } from "./lib/recovery";
-import type { Knowledge } from "./types";
+import type { AgentPreview, Knowledge } from "./types";
 import { useEditorBridge } from "./lib/editor/useEditorBridge";
 
 function HeaderActions({ containerApi, group, panels }: IDockviewHeaderActionsProps) {
@@ -110,6 +111,7 @@ export default function Workspace() {
   const releaseNotes = useReleaseNotes(configLoaded);
   const [manualNotes, setManualNotes] = useState(false);
   const [showAgentSetup, setShowAgentSetup] = useState(false);
+  const [mcpDrift, setMcpDrift] = useState<AgentPreview[]>([]);
   const [showSyncSetup, setShowSyncSetup] = useState(false);
   const syncPromptCheckedRef = useRef(false);
   const [knowledgeItem, setKnowledgeItem] = useState<Knowledge | null>(null);
@@ -456,6 +458,11 @@ export default function Workspace() {
   }, []);
 
 
+  // Açılışta: kurulu ajanlarda YDevDesk MCP kaydı / kural bloğu eksik ya da eskiyse güncellemeyi sor
+  useEffect(() => {
+    api.agentSetupDrift().then(setMcpDrift).catch(console.error);
+  }, []);
+
   // İlk açılışta GitHub Sync bağlı değilse bağlantı penceresini göster
   useEffect(() => {
     if (syncPromptCheckedRef.current || !syncStatus) return;
@@ -583,7 +590,10 @@ export default function Workspace() {
       {showOmni && <OmniBar onClose={() => setShowOmni(false)} />}
       {settingsTab && <SettingsModal initialTab={settingsTab} onClose={() => setSettingsTab(null)} />}
       {showAgentSetup && <AgentSetupModal onClose={() => setShowAgentSetup(false)} />}
-      {showSyncSetup && !showAgentSetup && <SyncSetupModal onClose={() => setShowSyncSetup(false)} />}
+      {mcpDrift.length > 0 && !showAgentSetup && (
+        <McpUpdateModal drift={mcpDrift} onClose={() => setMcpDrift([])} />
+      )}
+      {showSyncSetup && !showAgentSetup && mcpDrift.length === 0 && <SyncSetupModal onClose={() => setShowSyncSetup(false)} />}
       {knowledgeItem && <KnowledgeModal item={knowledgeItem} onClose={() => setKnowledgeItem(null)} />}
       <ReleaseNotesModal
         notes={manualNotes ? RELEASE_NOTES.slice(0, 3) : releaseNotes.notes}

@@ -133,13 +133,27 @@ fn valid_agent(a: &str) -> bool {
 }
 
 /// Ajan başlatma komutu; bypass ise `src/lib/bypass.ts` bayraklarıyla.
-pub fn agent_cmd(agent: &str, bypass: bool) -> Option<String> {
+pub fn agent_cmd(agent: &str, bypass: bool, model: Option<&str>) -> Option<String> {
     let flag = match agent {
         "claude" | "agy" => "--dangerously-skip-permissions",
         "codex" => "--dangerously-bypass-approvals-and-sandbox",
         _ => return None,
     };
-    Some(if bypass { format!("{agent} {flag}") } else { agent.to_string() })
+    let mut cmd = if bypass { format!("{agent} {flag}") } else { agent.to_string() };
+    if let Some(m) = model {
+        // Kabuğa gider: yalnızca güvenli karakterli adlar (tırnaklama gerekmez).
+        if !valid_model(m) {
+            return None;
+        }
+        cmd.push_str(" --model ");
+        cmd.push_str(m);
+    }
+    Some(cmd)
+}
+
+/// Model adı: 1-80 karakter, yalnızca harf, rakam ve `.-_:/` (ör. `gemini-4-neon-high`, `opus`).
+pub fn valid_model(m: &str) -> bool {
+    (1..=80).contains(&m.len()) && m.chars().all(|c| c.is_ascii_alphanumeric() || ".-_:/".contains(c))
 }
 
 /// Öncelik: açık istek > repoda son çalışan > varsayılan ayar > gönderen türü. Geçersiz aday atlanır.
@@ -238,10 +252,22 @@ mod tests {
 
     #[test]
     fn agent_cmd_bypass() {
-        assert_eq!(agent_cmd("codex", true), Some("codex --dangerously-bypass-approvals-and-sandbox".into()));
-        assert_eq!(agent_cmd("claude", true), Some("claude --dangerously-skip-permissions".into()));
-        assert_eq!(agent_cmd("agy", false), Some("agy".into()));
-        assert_eq!(agent_cmd("bash", false), None);
+        assert_eq!(agent_cmd("codex", true, None), Some("codex --dangerously-bypass-approvals-and-sandbox".into()));
+        assert_eq!(agent_cmd("claude", true, None), Some("claude --dangerously-skip-permissions".into()));
+        assert_eq!(agent_cmd("agy", false, None), Some("agy".into()));
+        assert_eq!(agent_cmd("bash", false, None), None);
+    }
+
+    #[test]
+    fn agent_cmd_model() {
+        assert_eq!(
+            agent_cmd("agy", true, Some("gemini-4-neon-high")),
+            Some("agy --dangerously-skip-permissions --model gemini-4-neon-high".into())
+        );
+        assert_eq!(agent_cmd("claude", false, Some("opus")), Some("claude --model opus".into()));
+        for bad in ["", "a b", "x;rm -rf /", "$(id)", "a'b", &"m".repeat(81)] {
+            assert_eq!(agent_cmd("claude", false, Some(bad)), None, "{bad:?} reddedilmeli");
+        }
     }
 
     #[test]

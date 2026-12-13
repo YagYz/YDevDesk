@@ -165,6 +165,7 @@ pub fn run() {
             knowledge::commands::knowledge_tags,
             knowledge::commands::knowledge_status,
             knowledge::commands::knowledge_add,
+            knowledge::commands::agent_setup_drift,
             knowledge::commands::agent_setup_status,
             knowledge::commands::agent_setup_preview,
             knowledge::commands::agent_setup_apply,
