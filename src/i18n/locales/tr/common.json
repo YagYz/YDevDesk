@@ -4,5 +4,8 @@
   "general.language.hint": "Arayüz dili. Kaydet'e basınca uygulanır.",
   "general.language.tr": "Türkçe",
   "general.language.en": "English",
+  "general.handoffAgent": "Varsayılan devir ajanı",
+  "general.handoffAgent.none": "Yok",
+  "general.handoffAgent.hint": "Bir ajan devir isterken hedef belirtmezse açılacak ajan.",
   "titlebar.newSession": "Yeni oturum"
 }

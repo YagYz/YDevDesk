@@ -163,7 +163,10 @@ export type HubStatus = "unconfigured" | "loading" | "ok" | "error";
 
 export type TerminalParams = {
   initCmd?: string;
+  cwd?: string;
   kind?: "shell" | "agent" | "server";
+  /** Sekme öne gelir ama klavye odağı çalınmaz (örn. ajan devriyle açılan oturum). Açılış zamanı (ms). */
+  noFocusAt?: number;
 };
 
 export type AgentMarkdownFile = {
@@ -293,6 +296,8 @@ export type AppSettings = {
   trusted_servers?: string[];
   /** Devre dışı bırakılan eklenti kimlikleri. */
   disabled_extensions?: string[];
+  /** Ajan devrinde hedef belirtilmezse açılacak ajan; "" = yok. */
+  handoff_default_agent?: "" | "claude" | "agy" | "codex";
 };
 
 /** Editör: `list_dir` girdisi. */

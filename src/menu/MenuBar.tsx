@@ -3,6 +3,7 @@ import { ChevronRight, Menu as MenuIcon } from "lucide-react";
 import { useT, type TFn } from "../i18n/useT";
 import { isMac } from "../lib/platform";
 import { formatAccel } from "./accelerator";
+import { altMenuAllowed } from "./altMenu";
 import type { CommandRegistry } from "./commands";
 import type { MenuGroup, MenuItem } from "./model";
 
@@ -139,6 +140,11 @@ export function MenuBar({ groups, registry, collapsed }: { groups: MenuGroup[]; 
   useEffect(() => {
     let altAlone = false;
     const onKeyDown = (e: KeyboardEvent) => {
+      // Terminal odaktayken Alt kombinasyonları (kelime atlama vb.) kabuğa aittir; menü açık değilse karışma
+      if (open === null && !altMenuAllowed(e.target)) {
+        altAlone = false;
+        return;
+      }
       if (e.key === "Alt") {
         altAlone = !e.repeat;
         return;
@@ -199,7 +205,7 @@ export function MenuBar({ groups, registry, collapsed }: { groups: MenuGroup[]; 
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key === "Alt" && altAlone) {
+      if (e.key === "Alt" && altAlone && (open !== null || altMenuAllowed(e.target))) {
         altAlone = false;
         if (open === null) openGroup(0);
         else close();

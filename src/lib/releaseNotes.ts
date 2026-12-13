@@ -13,6 +13,16 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "1.7.0",
+    title: "Ajanlar arası iş devri",
+    items: [
+      "Ajan devri: bir ajan başka bir ajana (Claude, AGY, Codex) iş devredebilir. Hedef terminal boştaysa devir metni otomatik yazılır, yoksa sekmede \"⏳ devir bekliyor\" rozeti görünür; gerekirse yeni ajan sekmesi açılır. Ayarlar > Genel'den varsayılan devir ajanı seçilir.",
+      "Ajan devrinde model seçilebilir (ör. agy için gemini-4-neon-high). Hedef ajanda YDevDesk MCP kaydı yoksa devir beklemeden hata verir.",
+      "Açılışta ajanların YDevDesk MCP kaydı eksik ya da eskiyse güncelleme penceresi çıkar; tek tıkla düzeltilir. Ajanlar artık YDevDesk içinde çalıştıklarını ve devir araçlarını MCP talimatından öğrenir.",
+      "Terminalde Alt ile kelime atlarken üst menü artık açılmıyor; editörde Ctrl+S her zaman kaydediyor.",
+    ],
+  },
+  {
     version: "1.6.2",
     title: "VS Code renkleri, Prettier, yeni kısayollar ve Çalıştır düzeltmeleri",
     link: `${SITE_URL}/docs#editor`,

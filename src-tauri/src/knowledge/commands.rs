@@ -57,6 +57,12 @@ fn home_dir() -> Result<std::path::PathBuf, String> {
     dirs::home_dir().ok_or_else(|| "Kullanıcı ana dizini bulunamadı".to_string())
 }
 
+/// Açılışta sorulacak entegrasyon güncellemeleri (kurulu ajanlarda eksik/eski MCP kaydı veya kural bloğu).
+#[tauri::command(async)]
+pub fn agent_setup_drift() -> Result<Vec<agent_setup::AgentPreview>, String> {
+    Ok(agent_setup::drift(&home_dir()?, &agent_setup::exe_path()))
+}
+
 #[tauri::command(async)]
 pub fn agent_setup_status() -> Result<Vec<agent_setup::AgentSetupStatus>, String> {
     Ok(agent_setup::status(&home_dir()?, &agent_setup::exe_path()))

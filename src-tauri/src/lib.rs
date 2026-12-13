@@ -11,6 +11,7 @@ mod env_helpers;
 mod extensions;
 mod fs_editor;
 mod git;
+mod handoff;
 mod homelab;
 mod knowledge;
 mod lsp;
@@ -55,6 +56,13 @@ pub fn run() {
                 agents_usage::refresh_managed_agy_hook(&home);
             }
             knowledge::commands::start_background();
+            // Ajanlar arası devir aracısı; başlayamazsa uygulama yine açılır.
+            match handoff::broker::Broker::start(Arc::new(handoff::host::AppHost::new(app.handle().clone()))) {
+                Ok(b) => {
+                    app.manage(b);
+                }
+                Err(e) => eprintln!("Devir aracısı başlatılamadı: {e}"),
+            }
             Ok(())
         })
         .plugin(tauri_plugin_opener::init())
@@ -63,6 +71,7 @@ pub fn run() {
         .manage(lsp::LspState::default())
         .manage(TerminalState {
             sessions: Arc::new(Mutex::new(HashMap::new())),
+            activity: Arc::new(Mutex::new(HashMap::new())),
         })
         .invoke_handler(tauri::generate_handler![
             pty::start_pty,
@@ -156,6 +165,7 @@ pub fn run() {
             knowledge::commands::knowledge_tags,
             knowledge::commands::knowledge_status,
             knowledge::commands::knowledge_add,
+            knowledge::commands::agent_setup_drift,
             knowledge::commands::agent_setup_status,
             knowledge::commands::agent_setup_preview,
             knowledge::commands::agent_setup_apply,
@@ -168,6 +178,9 @@ pub fn run() {
                 // Uygulama kapanınca artık dil sunucusu süreci kalmasın.
                 lsp::stop_all(&app.state::<lsp::LspState>());
                 knowledge::heartbeat::clear();
+                if let Some(b) = app.try_state::<Arc<handoff::broker::Broker>>() {
+                    b.shutdown();
+                }
             }
         });
 }

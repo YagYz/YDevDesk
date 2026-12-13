@@ -4,5 +4,8 @@
   "general.language.hint": "Interface language. Applied when you press Save.",
   "general.language.tr": "Türkçe",
   "general.language.en": "English",
+  "general.handoffAgent": "Default handoff agent",
+  "general.handoffAgent.none": "None",
+  "general.handoffAgent.hint": "Agent opened when a handoff request names no target.",
   "titlebar.newSession": "New session"
 }

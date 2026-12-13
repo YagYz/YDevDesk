@@ -15,6 +15,10 @@ pub struct ActiveAgentSession {
     pub last_tool: String,
     pub updated_ago_secs: u64,
     pub subagent_count: u32,
+    /// Tur işareti, bayatlık sınırı OLMADAN (yalnızca devir güvenliği için; arayüz `is_working` kullanır).
+    /// Some(true): son kayıt tur sürüyor / araç onayı bekliyor olabilir.
+    #[serde(default)]
+    pub turn_pending: Option<bool>,
 }
 
 
@@ -118,6 +122,16 @@ fn codex_turn_running_from(tail: &str) -> Option<bool> {
 
 fn turn_marker(path: &std::path::Path, diff_secs: u64, f: fn(&str) -> Option<bool>) -> Option<bool> {
     if diff_secs >= TURN_STALE_SECS {
+        return None;
+    }
+    read_tail(path, 512 * 1024).and_then(|t| f(&t))
+}
+
+/// Bayatlık sınırı olmayan tur işareti (en çok 2 gün öncesine kadar okunur). Cevapsız izin sorusu
+/// 15 dk sonra bile "tur sürüyor" kalır; devir teslimatı bunu meşgul sayar.
+const PENDING_MAX_AGE_SECS: u64 = 2 * 24 * 3600;
+fn turn_marker_uncapped(path: &std::path::Path, diff_secs: u64, f: fn(&str) -> Option<bool>) -> Option<bool> {
+    if diff_secs >= PENDING_MAX_AGE_SECS {
         return None;
     }
     read_tail(path, 512 * 1024).and_then(|t| f(&t))
@@ -362,6 +376,7 @@ fn collect_agy_sessions(
             title = "AGY Oturumu".to_string();
         }
         let subagent_count = *parent_subagent_counts.get(&full_id).unwrap_or(&0);
+        let pending = turn_marker_uncapped(&t_path, diff_secs, agy_turn_running_from);
         sessions.push(ActiveAgentSession {
             session_id: short_id(&full_id),
             full_session_id: full_id,
@@ -369,7 +384,8 @@ fn collect_agy_sessions(
             title,
             cwd: None,
             is_active: diff_secs < ACTIVE_SECS,
-            is_working: resolve_working(diff_secs, turn_marker(&t_path, diff_secs, agy_turn_running_from)),
+            is_working: resolve_working(diff_secs, pending.filter(|_| diff_secs < TURN_STALE_SECS)),
+            turn_pending: pending,
             model: "AGY".to_string(),
             last_tool: "working".to_string(),
             updated_ago_secs: diff_secs,
@@ -515,6 +531,7 @@ fn collect_claude_sessions(home: &std::path::Path, now: std::time::SystemTime) -
             title = "Claude Code Oturumu".to_string();
         }
         let subagent_count = *subagent_counts.get(&full_id).unwrap_or(&0);
+        let pending = turn_marker_uncapped(&f_path, diff_secs, claude_turn_running_from);
         sessions.push(ActiveAgentSession {
             session_id: short_id(&full_id),
             full_session_id: full_id,
@@ -522,7 +539,8 @@ fn collect_claude_sessions(home: &std::path::Path, now: std::time::SystemTime) -
             title,
             cwd,
             is_active: diff_secs < ACTIVE_SECS,
-            is_working: resolve_working(diff_secs, turn_marker(&f_path, diff_secs, claude_turn_running_from)),
+            is_working: resolve_working(diff_secs, pending.filter(|_| diff_secs < TURN_STALE_SECS)),
+            turn_pending: pending,
             model,
             last_tool: "working".to_string(),
             updated_ago_secs: diff_secs,
@@ -640,6 +658,7 @@ fn collect_codex_sessions(home: &std::path::Path, now: std::time::SystemTime) ->
             title = "Codex Oturumu".to_string();
         }
 
+        let pending = turn_marker_uncapped(&f_path, diff_secs, codex_turn_running_from);
         sessions.push(ActiveAgentSession {
             session_id: short_id(&full_id),
             full_session_id: full_id,
@@ -647,7 +666,8 @@ fn collect_codex_sessions(home: &std::path::Path, now: std::time::SystemTime) ->
             title,
             cwd,
             is_active: diff_secs < ACTIVE_SECS,
-            is_working: resolve_working(diff_secs, turn_marker(&f_path, diff_secs, codex_turn_running_from)),
+            is_working: resolve_working(diff_secs, pending.filter(|_| diff_secs < TURN_STALE_SECS)),
+            turn_pending: pending,
             model,
             last_tool: "working".to_string(),
             updated_ago_secs: diff_secs,
@@ -1326,6 +1346,18 @@ fn build_file_view(
     make_view(&session.agent, session, model, tel, state, Vec::new(), now_epoch)
 }
 
+/// Disk üzerindeki tüm ajan oturumları, en yeniden eskiye (cwd'ye göre arama için).
+pub(crate) fn recent_sessions() -> Vec<ActiveAgentSession> {
+    let home = dirs::home_dir().unwrap_or_default();
+    let agy_dir = home.join(".gemini").join("antigravity-cli");
+    let now = std::time::SystemTime::now();
+    let mut list = collect_agy_sessions(&agy_dir, now).0;
+    list.extend(collect_claude_sessions(&home, now));
+    list.extend(collect_codex_sessions(&home, now));
+    list.sort_by_key(|s| s.updated_ago_secs);
+    list
+}
+
 #[tauri::command]
 pub fn get_agent_status() -> AgentStatus {
     let home = dirs::home_dir().unwrap_or_default();
@@ -1676,5 +1708,27 @@ mod agy_per_conv_tests {
         assert_eq!(read_agy_conv_status(&dir, b, now).unwrap().input, 222);
         assert!(read_agy_conv_status(&dir, "../etc/passwd", now).is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod pending_tests {
+    use super::*;
+
+    #[test]
+    fn stale_tool_use_is_pending_but_not_working() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("s.jsonl");
+        std::fs::write(
+            &f,
+            "{\"type\":\"user\",\"message\":{\"content\":\"yap\"}}\n{\"type\":\"assistant\",\"message\":{\"stop_reason\":\"tool_use\"}}\n",
+        )
+        .unwrap();
+        // Arayüz semantiği: 900 sn'den eski işaret yok sayılır.
+        assert_eq!(turn_marker(&f, 5000, claude_turn_running_from), None);
+        assert!(!resolve_working(5000, turn_marker(&f, 5000, claude_turn_running_from)));
+        // Devir güvenliği: yaştan bağımsız Some(true).
+        assert_eq!(turn_marker_uncapped(&f, 5000, claude_turn_running_from), Some(true));
+        assert_eq!(turn_marker_uncapped(&f, PENDING_MAX_AGE_SECS + 1, claude_turn_running_from), None);
     }
 }

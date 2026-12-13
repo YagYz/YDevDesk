@@ -4,6 +4,8 @@ import { Maximize2, Minimize2, Plus } from "lucide-react";
 import { WorkspaceContext, type WorkspaceActions } from "./context/WorkspaceContext";
 import { useData } from "./context/DataContext";
 import { terminalManager } from "./lib/terminalManager";
+import { listen } from "@tauri-apps/api/event";
+import { handoffOpenToTerminalOpts, pendingTitle, type HandoffOpenPayload } from "./lib/handoff";
 import { DOCK_COMPONENTS, EDITOR_COMPONENT, MARKDOWN_COMPONENT, PLUGIN_COMPONENT, TERMINAL_COMPONENT } from "./panels/registry";
 import { addModuleDefault, buildDefaultLayout, clearSavedLayout, editorPanelId, findRightModuleGroupId, hasTerminal, modulePosition, LAYOUT_KEY, MAIN_TERMINAL_ID, markdownPanelId, newTerminalId, pruneMissingEditors, saveLayout } from "./lib/layout";
 import { panelRemoved } from "./lib/editor/editorRegistry";
@@ -23,6 +25,7 @@ import { ReleaseNotesModal } from "./components/ReleaseNotesModal";
 import { useReleaseNotes } from "./lib/useReleaseNotes";
 import { RELEASE_NOTES } from "./lib/releaseNotes";
 import { AgentSetupModal } from "./components/AgentSetupModal";
+import { McpUpdateModal } from "./components/McpUpdateModal";
 import { SyncSetupModal, shouldShowSyncSetupOnLaunch } from "./components/SyncSettingsContent";
 import { api } from "./lib/tauri";
 import { KnowledgeModal } from "./components/KnowledgeModal";
@@ -34,7 +37,7 @@ import {
   snapshotFromDockview,
   type RecoverySnapshot,
 } from "./lib/recovery";
-import type { Knowledge } from "./types";
+import type { AgentPreview, Knowledge } from "./types";
 import { useEditorBridge } from "./lib/editor/useEditorBridge";
 
 function HeaderActions({ containerApi, group, panels }: IDockviewHeaderActionsProps) {
@@ -108,6 +111,7 @@ export default function Workspace() {
   const releaseNotes = useReleaseNotes(configLoaded);
   const [manualNotes, setManualNotes] = useState(false);
   const [showAgentSetup, setShowAgentSetup] = useState(false);
+  const [mcpDrift, setMcpDrift] = useState<AgentPreview[]>([]);
   const [showSyncSetup, setShowSyncSetup] = useState(false);
   const syncPromptCheckedRef = useRef(false);
   const [knowledgeItem, setKnowledgeItem] = useState<Knowledge | null>(null);
@@ -137,18 +141,43 @@ export default function Workspace() {
   const createTerminal = useCallback((opts: Parameters<WorkspaceActions["openTerminal"]>[0] = {}): string | undefined => {
     const api = apiRef.current;
     if (!api) return undefined;
-    const id = newTerminalId();
+    const id = opts.id ?? newTerminalId();
+    if (opts.id && api.getPanel(id)) {
+      api.getPanel(id)?.api.setActive();
+      return id;
+    }
     api.addPanel({
       id,
       component: TERMINAL_COMPONENT,
       title: opts.title ?? "Terminal",
-      params: { initCmd: opts.initCmd, kind: opts.kind ?? "shell" },
+      params: { initCmd: opts.initCmd, kind: opts.kind ?? "shell", cwd: opts.cwd, noFocusAt: opts.noFocus ? Date.now() : undefined },
       renderer: "always",
       position: resolveCenterPosition(api, opts.groupId),
     });
     api.getPanel(id)?.api.setActive();
     return id;
   }, [resolveCenterPosition]);
+
+  // Ajan devri: arka uç yeni oturum açtırır / bekleyen devir sayısını bildirir.
+  useEffect(() => {
+    const unlisten: Array<() => void> = [];
+    let dead = false;
+    listen<HandoffOpenPayload>("handoff-open-session", (e) => {
+      const o = handoffOpenToTerminalOpts(e.payload);
+      createTerminal(o);
+    }).then((u) => (dead ? u() : unlisten.push(u))).catch(() => {});
+    listen<{ sessionId: string; count: number }>("handoff-pending", (e) => {
+      // Odak değiştirmez: yalnızca sekme başlığı güncellenir.
+      const panel = apiRef.current?.getPanel(e.payload.sessionId);
+      if (!panel) return;
+      // Başlık düzenle birlikte kaydedildiği için rozet pendingTitle içinde ayıklanır.
+      panel.api.setTitle(pendingTitle(panel.title ?? "Terminal", e.payload.count));
+    }).then((u) => (dead ? u() : unlisten.push(u))).catch(() => {});
+    return () => {
+      dead = true;
+      unlisten.forEach((u) => u());
+    };
+  }, [createTerminal]);
 
   const openTerminal = useCallback<WorkspaceActions["openTerminal"]>((opts) => {
     createTerminal(opts);
@@ -429,6 +458,11 @@ export default function Workspace() {
   }, []);
 
 
+  // Açılışta: kurulu ajanlarda YDevDesk MCP kaydı / kural bloğu eksik ya da eskiyse güncellemeyi sor
+  useEffect(() => {
+    api.agentSetupDrift().then(setMcpDrift).catch(console.error);
+  }, []);
+
   // İlk açılışta GitHub Sync bağlı değilse bağlantı penceresini göster
   useEffect(() => {
     if (syncPromptCheckedRef.current || !syncStatus) return;
@@ -556,7 +590,10 @@ export default function Workspace() {
       {showOmni && <OmniBar onClose={() => setShowOmni(false)} />}
       {settingsTab && <SettingsModal initialTab={settingsTab} onClose={() => setSettingsTab(null)} />}
       {showAgentSetup && <AgentSetupModal onClose={() => setShowAgentSetup(false)} />}
-      {showSyncSetup && !showAgentSetup && <SyncSetupModal onClose={() => setShowSyncSetup(false)} />}
+      {mcpDrift.length > 0 && !showAgentSetup && (
+        <McpUpdateModal drift={mcpDrift} onClose={() => setMcpDrift([])} />
+      )}
+      {showSyncSetup && !showAgentSetup && mcpDrift.length === 0 && <SyncSetupModal onClose={() => setShowSyncSetup(false)} />}
       {knowledgeItem && <KnowledgeModal item={knowledgeItem} onClose={() => setKnowledgeItem(null)} />}
       <ReleaseNotesModal
         notes={manualNotes ? RELEASE_NOTES.slice(0, 3) : releaseNotes.notes}

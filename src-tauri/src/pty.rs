@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::{Duration, Instant};
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use tauri::{AppHandle, Emitter, State};
 use crate::env_helpers::{appimage_env_actions, get_enhanced_path};
@@ -16,6 +17,90 @@ pub struct PtySession {
 
 pub struct TerminalState {
     pub(crate) sessions: Arc<Mutex<HashMap<String, PtySession>>>,
+    /// Oturum başına çıktı/girdi zamanları; devir teslim aracısı boşta mı diye buna bakar.
+    pub(crate) activity: Arc<Mutex<HashMap<String, Activity>>>,
+}
+
+/// Bir PTY oturumunun etkinlik izi.
+pub struct Activity {
+    pub last_output: Instant,
+    pub last_input: Instant,
+    pub agent: String,
+    pub bypass: bool,
+    /// Kullanıcı satırı yarım bıraktı (Enter/Ctrl-C/Ctrl-U gelmedi); yapıştırma karışmasın.
+    pub input_dirty: bool,
+}
+
+/// `write_pty` verisine göre yarım girdi durumunu günceller.
+pub fn update_dirty(prev: bool, data: &str) -> bool {
+    let data = data.replace("\x1b[200~", "").replace("\x1b[201~", "");
+    let mut dirty = prev;
+    for c in data.chars() {
+        match c {
+            '\r' | '\n' | '\x03' | '\x15' => dirty = false,
+            // Kaçış dizileri (ok tuşları vb.) girdiyi değiştirmez; parçanın kalanı atılır.
+            '\x1b' => break,
+            c if c.is_control() => {}
+            _ => dirty = true,
+        }
+    }
+    dirty
+}
+
+/// Boşta: son 2 sn çıktı yok, son 3 sn kullanıcı girdisi yok ve yarım girdi yok.
+pub fn is_idle(a: &Activity, now: Instant) -> bool {
+    !a.input_dirty
+        && now.saturating_duration_since(a.last_output) >= Duration::from_secs(2)
+        && now.saturating_duration_since(a.last_input) >= Duration::from_secs(3)
+}
+
+/// Bracketed-paste gövdesi ve 150 ms sonra yazılacak Enter.
+pub fn paste_payload(text: &str) -> (String, String) {
+    // Kontrol karakterleri (ESC dâhil) atılır: erken `\x1b[201~` yapıştırmayı bitirip komut enjekte edemesin.
+    let clean: String = text.chars().filter(|c| *c == '\n' || *c == '\t' || !c.is_control()).collect();
+    (format!("\x1b[200~{}\x1b[201~", clean), "\r".to_string())
+}
+
+/// Metni oturuma bracketed-paste ile yazar, 150 ms sonra Enter gönderir.
+/// `last_input` güncellenmez (kullanıcı girdisi sayılmaz). Uyku sırasında kilit tutulmaz.
+pub fn deliver(state: &TerminalState, session: &str, text: &str) -> Result<(), String> {
+    let (body, enter) = paste_payload(text);
+    write_raw(&state.sessions, session, &body)?;
+    let sessions = state.sessions.clone();
+    let activity = state.activity.clone();
+    let session = session.to_string();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(150));
+        // Oturum bu sürede kapandıysa (ya da id yeniden kullanıldıysa) Enter gönderme.
+        let alive = activity.lock().map(|a| a.contains_key(&session)).unwrap_or(false);
+        if !alive {
+            return;
+        }
+        let _ = write_raw(&sessions, &session, &enter);
+    });
+    Ok(())
+}
+
+fn write_raw(sessions: &Mutex<HashMap<String, PtySession>>, id: &str, data: &str) -> Result<(), String> {
+    let mut sessions = sessions.lock().map_err(|e| e.to_string())?;
+    let s = sessions.get_mut(id).ok_or_else(|| "oturum kapalı".to_string())?;
+    s.writer.write_all(data.as_bytes()).map_err(|e| e.to_string())?;
+    s.writer.flush().map_err(|e| e.to_string())
+}
+
+/// `init_cmd`'nin ilk sözcüğünün taban adından ajan adı; tanınmazsa `shell`.
+fn agent_name(init_cmd: Option<&str>) -> &'static str {
+    init_cmd
+        .and_then(|c| crate::handoff::core::first_command(c).split_whitespace().next())
+        .and_then(|first| std::path::Path::new(first).file_name())
+        .and_then(|n| n.to_str())
+        .map(|n| match n {
+            "claude" => "claude",
+            "codex" => "codex",
+            "agy" => "agy",
+            _ => "shell",
+        })
+        .unwrap_or("shell")
 }
 
 
@@ -73,20 +158,9 @@ pub(crate) fn init_shell_args(shell: &str, init_cmd: &str) -> Vec<String> {
 /// Bilgi Ağı için terminale verilen ortam değişkenleri. MCP süreci bunları ajandan miras alır.
 /// Ajan adı `init_cmd`'nin ilk sözcüğünün taban adından çıkarılır; tanınmazsa `shell`.
 pub(crate) fn knowledge_env(session_id: &str, init_cmd: Option<&str>) -> Vec<(String, String)> {
-    let agent = init_cmd
-        .and_then(|c| c.split_whitespace().next())
-        .and_then(|first| std::path::Path::new(first).file_name())
-        .and_then(|n| n.to_str())
-        .map(|n| match n {
-            "claude" => "claude",
-            "codex" => "codex",
-            "agy" => "agy",
-            _ => "shell",
-        })
-        .unwrap_or("shell");
-    let bin = std::env::current_exe()
-        .map(|p| p.to_string_lossy().to_string())
-        .unwrap_or_default();
+    let agent = agent_name(init_cmd);
+    // AppImage'da `current_exe()` her açılışta değişen `/tmp/.mount_*` yolunu verir; kalıcı yol `$APPIMAGE`.
+    let bin = crate::knowledge::agent_setup::exe_path();
     vec![
         ("YDEVDESK_SESSION".to_string(), session_id.to_string()),
         ("YDEVDESK_AGENT".to_string(), agent.to_string()),
@@ -96,7 +170,7 @@ pub(crate) fn knowledge_env(session_id: &str, init_cmd: Option<&str>) -> Vec<(St
 
 // 1. Çoklu PTY Başlatma (macOS ve Linux uyumlu terminal oturumu). Aynı oturum için tekrar çağrı güvenlidir.
 #[tauri::command]
-pub fn start_pty(app: AppHandle, state: State<'_, TerminalState>, session_id: String, cols: u16, rows: u16, init_cmd: Option<String>) -> Result<(), String> {
+pub fn start_pty(app: AppHandle, state: State<'_, TerminalState>, session_id: String, cols: u16, rows: u16, init_cmd: Option<String>, cwd: Option<String>) -> Result<(), String> {
     {
         let sessions = state.sessions.lock().map_err(|e| e.to_string())?;
         if sessions.contains_key(&session_id) {
@@ -125,8 +199,14 @@ pub fn start_pty(app: AppHandle, state: State<'_, TerminalState>, session_id: St
         cmd.env(k, v);
     }
 
-    if let Some(home) = dirs::home_dir() {
-        cmd.cwd(home);
+    // Geçerli bir dizin verilmişse orada, değilse home'da başlar.
+    match cwd.as_deref().map(std::path::Path::new).filter(|p| p.is_dir()) {
+        Some(dir) => cmd.cwd(dir),
+        None => {
+            if let Some(home) = dirs::home_dir() {
+                cmd.cwd(home);
+            }
+        }
     }
 
     if let Some(initial_command) = &init_cmd {
@@ -142,6 +222,20 @@ pub fn start_pty(app: AppHandle, state: State<'_, TerminalState>, session_id: St
 
 
     {
+        let now = Instant::now();
+        let mut act = state.activity.lock().map_err(|e| e.to_string())?;
+        act.insert(
+            session_id.clone(),
+            Activity {
+                last_output: now,
+                last_input: now,
+                agent: agent_name(init_cmd.as_deref()).to_string(),
+                bypass: init_cmd.as_deref().map(crate::handoff::core::is_bypass_cmd).unwrap_or(false),
+                input_dirty: false,
+            },
+        );
+    }
+    {
         let mut sessions = state.sessions.lock().map_err(|e| e.to_string())?;
         sessions.insert(
             session_id.clone(),
@@ -155,6 +249,8 @@ pub fn start_pty(app: AppHandle, state: State<'_, TerminalState>, session_id: St
 
     let event_name = format!("pty-data-{}", session_id);
     let exit_event = format!("pty-exit-{}", session_id);
+    let activity = state.activity.clone();
+    let act_id = session_id.clone();
     thread::spawn(move || {
         let mut buf = [0u8; 8192];
         // Çok baytlı UTF-8 karakterlerin okuma sınırında bozulmaması için artık baytlar saklanır.
@@ -162,6 +258,11 @@ pub fn start_pty(app: AppHandle, state: State<'_, TerminalState>, session_id: St
         while let Ok(n) = reader.read(&mut buf) {
             if n == 0 {
                 break;
+            }
+            if let Ok(mut act) = activity.lock() {
+                if let Some(a) = act.get_mut(&act_id) {
+                    a.last_output = Instant::now();
+                }
             }
             pending.extend_from_slice(&buf[..n]);
             let valid_up_to = match std::str::from_utf8(&pending) {
@@ -179,6 +280,9 @@ pub fn start_pty(app: AppHandle, state: State<'_, TerminalState>, session_id: St
                 let _ = app.emit(&event_name, String::from_utf8_lossy(&chunk).to_string());
             }
         }
+        if let Ok(mut act) = activity.lock() {
+            act.remove(&act_id);
+        }
         let _ = app.emit(&exit_event, ());
     });
 
@@ -188,6 +292,12 @@ pub fn start_pty(app: AppHandle, state: State<'_, TerminalState>, session_id: St
 // 2. Belirli PTY Oturumuna Veri Yazma
 #[tauri::command]
 pub fn write_pty(state: State<'_, TerminalState>, session_id: String, data: String) -> Result<(), String> {
+    if let Ok(mut act) = state.activity.lock() {
+        if let Some(a) = act.get_mut(&session_id) {
+            a.last_input = Instant::now();
+            a.input_dirty = update_dirty(a.input_dirty, &data);
+        }
+    }
     let mut sessions = state.sessions.lock().map_err(|e| e.to_string())?;
     if let Some(session) = sessions.get_mut(&session_id) {
         session
@@ -220,6 +330,9 @@ pub fn resize_pty(state: State<'_, TerminalState>, session_id: String, cols: u16
 // 3. PTY Oturumunu Kapatma (kabuk süreci de sonlandırılır, sızıntı olmaz)
 #[tauri::command]
 pub fn close_pty(state: State<'_, TerminalState>, session_id: String) -> Result<(), String> {
+    if let Ok(mut act) = state.activity.lock() {
+        act.remove(&session_id);
+    }
     let mut sessions = state.sessions.lock().map_err(|e| e.to_string())?;
     if let Some(mut session) = sessions.remove(&session_id) {
         let _ = session.child.kill();
@@ -273,5 +386,63 @@ mod tests {
         assert_eq!(env_get(&env, "YDEVDESK_SESSION").as_deref(), Some("sess-42"));
         let bin = env_get(&env, "YDEVDESK_BIN").expect("YDEVDESK_BIN yok");
         assert!(!bin.is_empty());
+    }
+
+    #[test]
+    fn idle_after_quiet_period() {
+        let now = Instant::now();
+        let a = Activity { last_output: now - Duration::from_secs(3), last_input: now - Duration::from_secs(4), agent: "claude".into(), bypass: false, input_dirty: false };
+        assert!(is_idle(&a, now));
+    }
+
+    #[test]
+    fn not_idle_while_output_recent() {
+        let now = Instant::now();
+        let a = Activity { last_output: now - Duration::from_secs(1), last_input: now - Duration::from_secs(10), agent: "claude".into(), bypass: false, input_dirty: false };
+        assert!(!is_idle(&a, now));
+    }
+
+    #[test]
+    fn not_idle_while_user_typed_recently() {
+        let now = Instant::now();
+        let a = Activity { last_output: now - Duration::from_secs(10), last_input: now - Duration::from_secs(1), agent: "claude".into(), bypass: false, input_dirty: false };
+        assert!(!is_idle(&a, now));
+    }
+
+    #[test]
+    fn delivery_uses_bracketed_paste() {
+        assert_eq!(paste_payload("a\nb"), ("\x1b[200~a\nb\x1b[201~".to_string(), "\r".to_string()));
+    }
+
+    #[test]
+    fn not_idle_while_input_dirty() {
+        let now = Instant::now();
+        let a = Activity { last_output: now - Duration::from_secs(10), last_input: now - Duration::from_secs(10), agent: "claude".into(), bypass: false, input_dirty: true };
+        assert!(!is_idle(&a, now));
+    }
+
+    #[test]
+    fn dirty_tracking() {
+        assert!(update_dirty(false, "ab"));
+        assert!(!update_dirty(true, "ab\r"));
+        assert!(!update_dirty(true, "\x03"));
+        assert!(!update_dirty(true, "\x15"));
+        assert!(update_dirty(true, "\x1b[A"));
+        assert!(!update_dirty(false, "\x1b[A"));
+        assert!(!update_dirty(true, "\x1b[200~x\x1b[201~\r"));
+        assert!(update_dirty(false, "\x1b[200~x\x1b[201~"));
+    }
+
+    #[test]
+    fn paste_strips_control_chars() {
+        let (body, _) = paste_payload("a\x1b[201~rm -rf\x07b\tc\nd");
+        assert_eq!(body, "\x1b[200~a[201~rm -rfb\tc\nd\x1b[201~");
+    }
+
+    #[test]
+    fn agent_name_skips_cd_prefix() {
+        assert_eq!(agent_name(Some("cd '/p' && claude --resume X")), "claude");
+        assert_eq!(agent_name(Some("pushd C:\\p && codex")), "codex");
+        assert_eq!(agent_name(Some("cd /p && ls")), "shell");
     }
 }

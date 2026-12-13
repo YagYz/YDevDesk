@@ -61,6 +61,7 @@ export const api = {
   knowledgeStatus: () => invoke<KnowledgeStatus>("knowledge_status"),
   knowledgeAdd: (service: string, title: string, summary: string) =>
     invoke<unknown>("knowledge_add", { service, title, summary }),
+  agentSetupDrift: () => invoke<AgentPreview[]>("agent_setup_drift"),
   agentSetupStatus: () => invoke<AgentSetupStatus[]>("agent_setup_status"),
   agentSetupPreview: (agents: string[]) => invoke<AgentPreview[]>("agent_setup_preview", { agents }),
   agentSetupApply: (agents: string[]) => invoke<AgentApplyResult[]>("agent_setup_apply", { agents }),
