@@ -387,10 +387,13 @@ export default function Workspace() {
       api.onDidActivePanelChange(({ panel: p }) => {
         if (p && p.api.component === TERMINAL_COMPONENT) lastTerminalRef.current = p.id;
       });
-      api.onDidLayoutChange(() => {
-        panelHistory.captureSnapshot(api);
+      api.onDidLayoutChange((e) => {
+        // Yalnızca ölçü değiştiyse (sash sürükleme) her harekette toJSON yapılmaz; snapshot hareket durunca alınır.
+        const geometryOnly = e.reasons.size === 1 && e.reasons.has("geometry");
+        if (!geometryOnly) panelHistory.captureSnapshot(api);
         window.clearTimeout(saveTimer.current);
         saveTimer.current = window.setTimeout(() => {
+          if (geometryOnly) panelHistory.captureSnapshot(api);
           saveLayout(api);
           markSessionRunning(snapshotFromDockview(api));
           markSectionDirty("layout");
