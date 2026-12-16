@@ -85,7 +85,11 @@ function chrome() {
   const clear = getEditorTransparent();
   const canvas = clear ? "#00000000" : bg;
   const lineHighlight = clear ? `${raised}55` : raised;
-  return { bg, canvas, lineHighlight, fg, accent, border, raised, dim, muted, light: luminance(bg) > 0.5 };
+  // Saydamken renk verilmeyen yüzeyler tokenizer'ın varsayılan (opak/siyah) zeminine düşüyordu (ör. overview ruler şeridi).
+  const clearSurfaces: Record<string, string> = clear
+    ? { "editorGutter.background": canvas, "minimap.background": canvas, "editorOverviewRuler.background": canvas }
+    : {};
+  return { bg, canvas, lineHighlight, clearSurfaces, fg, accent, border, raised, dim, muted, light: luminance(bg) > 0.5 };
 }
 
 /**
@@ -100,7 +104,7 @@ export function ydevdeskShikiThemes() {
       type,
       fg: type === "dark" ? "d4d4d4" : "000000",
       bg: c.bg.slice(1),
-      colors: { ...(base.colors ?? {}), "editor.background": c.canvas, "editor.foreground": c.fg },
+      colors: { ...(base.colors ?? {}), "editor.background": c.canvas, "editor.foreground": c.fg, ...c.clearSurfaces },
       tokenColors: base.tokenColors,
     };
   };
@@ -136,6 +140,7 @@ function defineBuiltin(name: string, light: boolean, base: { tokenColors: TokenC
       "editorIndentGuide.background1": c.border,
       "scrollbarSlider.background": `${c.border}99`,
       "minimap.background": c.canvas,
+      ...c.clearSurfaces,
     },
   });
 }
