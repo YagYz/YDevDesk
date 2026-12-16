@@ -30,6 +30,7 @@ import { SyncSetupModal, shouldShowSyncSetupOnLaunch } from "./components/SyncSe
 import { api } from "./lib/tauri";
 import { KnowledgeModal } from "./components/KnowledgeModal";
 import { panelHistory } from "./lib/panelHistory";
+import { installGroupSizePreservation } from "./lib/groupSizes";
 import {
   markSessionCleanExit,
   markSessionRunning,
@@ -332,6 +333,12 @@ export default function Workspace() {
     (e: DockviewReadyEvent) => {
       const api = e.api;
       apiRef.current = api;
+      // Grup kapanınca dockview kardeşleri eşitliyor; modül ölçüleri korunsun, alanı terminal/editör alsın.
+      installGroupSizePreservation(api, (view) =>
+        ((view as { panels?: { api: { component: string } }[] }).panels ?? []).some((p) =>
+          [TERMINAL_COMPONENT, EDITOR_COMPONENT, MARKDOWN_COMPONENT].includes(p.api.component),
+        ),
+      );
       const prevCrash = readPreviousCrashSnapshot();
 
       let restored = false;
