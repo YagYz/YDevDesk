@@ -545,7 +545,8 @@ export default function Workspace() {
       <MenuProvider>
       <MenuEffects />
       <LspBridge />
-      <div className="h-full w-full flex flex-col bg-[var(--bg)]">
+      {/* Zemin body'den gelir; burada tekrar boyanırsa arkaplan görselinin üstüne ikinci katman biner. */}
+      <div className="h-full w-full flex flex-col">
         <TitleBar onSettings={() => setSettingsTab("connections")} />
         {crashBanner && (
           <div className="flex items-center justify-between gap-3 px-3 py-1.5 bg-amber-500/10 border-b border-amber-500/30 text-xs text-amber-200">

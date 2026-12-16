@@ -58,5 +58,5 @@ export default function TerminalPanel({ api, params }: IDockviewPanelProps<Termi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api]);
 
-  return <div ref={ref} className="h-full w-full min-w-0 bg-[#06090e] overflow-hidden" onMouseDown={() => terminalManager.focus(api.id)} />;
+  return <div ref={ref} className="h-full w-full min-w-0 overflow-hidden" onMouseDown={() => terminalManager.focus(api.id)} />;
 }

@@ -103,7 +103,11 @@ function ensureLayer(): { layer: HTMLDivElement; dim: HTMLDivElement } {
   return { layer, dim: document.getElementById("ydesk-bg-dim") as HTMLDivElement };
 }
 
+/** Görsel varken body/dockview ara zeminleri saydamlaşır (App.css `html.ydesk-has-bg`); yoksa katmanın üstünü kapatıyorlardı. */
+const HAS_BG_CLASS = "ydesk-has-bg";
+
 function removeLayer(): void {
+  document.documentElement.classList.remove(HAS_BG_CLASS);
   document.getElementById("ydesk-bg-layer")?.remove();
   document.getElementById("ydesk-bg-dim")?.remove();
 }
@@ -118,6 +122,7 @@ function paintBackground(eff: EffectiveTheme["background"], url: string): void {
   layer.style.backgroundRepeat = eff.fit === "tile" ? "repeat" : "no-repeat";
   layer.style.filter = eff.blur > 0 ? `blur(${eff.blur}px)` : "none";
   dim.style.opacity = String(eff.dim);
+  document.documentElement.classList.add(HAS_BG_CLASS);
 }
 
 /**
