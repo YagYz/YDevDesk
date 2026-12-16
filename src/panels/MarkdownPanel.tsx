@@ -54,7 +54,7 @@ export default function MarkdownPanel({ params }: IDockviewPanelProps<MarkdownPa
   };
 
   return (
-    <div className="h-full w-full flex flex-col bg-[var(--surface)] text-[var(--txt-main)]">
+    <div className="h-full w-full flex flex-col text-[var(--txt-main)]">
       <div className="flex items-center gap-2 px-3 py-2 border-b border-[var(--border)] bg-[var(--surface-raised)] shrink-0">
         <FileText className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
         <span className="text-xs font-medium truncate" title={path}>

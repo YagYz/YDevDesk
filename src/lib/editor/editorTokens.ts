@@ -63,9 +63,18 @@ export function setEditorTokenOverrides(tokens: unknown): void {
   subs.forEach((f) => f());
 }
 
+/** Arkaplan görseli varken editör zemini saydam çizilir (ton dockview grubunun --surface zemininden gelir). */
+let transparent = false;
+export function setEditorTransparent(value: boolean): void {
+  if (value === transparent) return;
+  transparent = value;
+  subs.forEach((f) => f());
+}
+export const getEditorTransparent = () => transparent;
+
 export const getEditorTokenOverrides = () => current;
-/** Geçersiz kılma kümesinin kısa kimliği ("" = yok); tema adına eklenir. */
-export const getEditorTokenKey = () => currentKey;
+/** Geçersiz kılma kümesinin + saydamlığın kısa kimliği ("" = yok); tema adına eklenir. */
+export const getEditorTokenKey = () => `${currentKey}${transparent ? "x" : ""}`;
 export function subscribeEditorTokens(fn: () => void): () => void {
   subs.add(fn);
   return () => {

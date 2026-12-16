@@ -7,7 +7,7 @@ import TsWorker from "monaco-editor/language/typescript/ts.worker?worker";
 import darkPlus from "@shikijs/themes/dark-plus";
 import lightPlus from "@shikijs/themes/light-plus";
 import { emmetCSS, emmetHTML } from "emmet-monaco-es";
-import { getEditorTokenKey, getEditorTokenOverrides, overrideTokenColors } from "./editorTokens.ts";
+import { getEditorTokenKey, getEditorTokenOverrides, getEditorTransparent, overrideTokenColors } from "./editorTokens.ts";
 import { getEditorThemeChoice, isKnownTheme, subscribeEditorTheme } from "./themeChoice.ts";
 
 export { monaco };
@@ -81,7 +81,11 @@ function chrome() {
   const raised = toHex(cssVar("--surface-raised-base") || cssVar("--surface-raised"), bg);
   const dim = toHex(cssVar("--txt-dim"), "#475569");
   const muted = toHex(cssVar("--txt-muted"), "#7d8b99");
-  return { bg, fg, accent, border, raised, dim, muted, light: luminance(bg) > 0.5 };
+  // Arkaplan görseli varken editör yüzeyleri saydam: aksi halde opak zemin görseli tamamen örter.
+  const clear = getEditorTransparent();
+  const canvas = clear ? "#00000000" : bg;
+  const lineHighlight = clear ? `${raised}55` : raised;
+  return { bg, canvas, lineHighlight, fg, accent, border, raised, dim, muted, light: luminance(bg) > 0.5 };
 }
 
 /**
@@ -96,7 +100,7 @@ export function ydevdeskShikiThemes() {
       type,
       fg: type === "dark" ? "d4d4d4" : "000000",
       bg: c.bg.slice(1),
-      colors: { ...(base.colors ?? {}), "editor.background": c.bg, "editor.foreground": c.fg },
+      colors: { ...(base.colors ?? {}), "editor.background": c.canvas, "editor.foreground": c.fg },
       tokenColors: base.tokenColors,
     };
   };
@@ -115,12 +119,12 @@ function defineBuiltin(name: string, light: boolean, base: { tokenColors: TokenC
     inherit: true,
     rules: monacoRules(withOverrides(base.tokenColors) as TokenColor[]),
     colors: {
-      "editor.background": c.bg,
+      "editor.background": c.canvas,
       "editor.foreground": c.fg,
       "editorLineNumber.foreground": c.dim,
       "editorLineNumber.activeForeground": c.muted,
       "editorCursor.foreground": c.accent,
-      "editor.lineHighlightBackground": c.raised,
+      "editor.lineHighlightBackground": c.lineHighlight,
       "editor.selectionBackground": `${c.accent}40`,
       "editor.inactiveSelectionBackground": `${c.accent}22`,
       "editorWidget.background": c.raised,
@@ -128,10 +132,10 @@ function defineBuiltin(name: string, light: boolean, base: { tokenColors: TokenC
       "editorSuggestWidget.background": c.raised,
       "editorSuggestWidget.border": c.border,
       "editorSuggestWidget.selectedBackground": `${c.accent}33`,
-      "editorGutter.background": c.bg,
+      "editorGutter.background": c.canvas,
       "editorIndentGuide.background1": c.border,
       "scrollbarSlider.background": `${c.border}99`,
-      "minimap.background": c.bg,
+      "minimap.background": c.canvas,
     },
   });
 }

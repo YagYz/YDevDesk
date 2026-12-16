@@ -407,7 +407,7 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
   }
 
   return (
-    <div className="h-full w-full flex flex-col bg-[var(--surface)] text-[var(--txt-main)]">
+    <div className="h-full w-full flex flex-col text-[var(--txt-main)]">
       <div className="flex items-center gap-2 px-3 py-1 border-b border-[var(--border)] bg-[var(--surface-raised)] shrink-0">
         <span className="text-[11px] text-[var(--txt-muted)] truncate flex-1" title={`${root}/${rel}`}>
           {rel}
