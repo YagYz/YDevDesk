@@ -13,6 +13,17 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "1.7.1",
+    title: "Arkaplan görseli, düzen ve akıcılık düzeltmeleri",
+    items: [
+      "Arkaplan görseli artık terminal, editör ve markdown panellerinin arkasında da görünüyor; saydam terminal siyah görünmüyor, editörün sağındaki siyah şerit kalktı.",
+      "Bir panel kapanınca diğer modüllerin ölçüleri artık bozulmuyor; boşalan alanı terminal/editör alıyor.",
+      "Panel boyutlandırırken kasma azaltıldı: terminal sürükleme bitince uyarlanıyor, ajan ekranı her harekette yeniden çizilmiyor.",
+      "\"Pencereleri kurtar\" uyarısı temiz kapanıştan sonra artık çıkmıyor; yalnızca gerçekten eksik panel varsa gösteriliyor.",
+      "Editör renk geçersiz kılması olan temalarda oluşan \"Illegal theme name\" hatası giderildi.",
+    ],
+  },
+  {
     version: "1.7.0",
     title: "Ajanlar arası iş devri",
     items: [
