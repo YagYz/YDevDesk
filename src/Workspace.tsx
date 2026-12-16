@@ -10,6 +10,7 @@ import { DOCK_COMPONENTS, EDITOR_COMPONENT, MARKDOWN_COMPONENT, PLUGIN_COMPONENT
 import { addModuleDefault, buildDefaultLayout, clearSavedLayout, editorPanelId, findRightModuleGroupId, hasTerminal, modulePosition, LAYOUT_KEY, MAIN_TERMINAL_ID, markdownPanelId, newTerminalId, pruneMissingEditors, saveLayout } from "./lib/layout";
 import { panelRemoved } from "./lib/editor/editorRegistry";
 import EditorTab from "./panels/EditorTab";
+import DefaultTab from "./panels/DefaultTab";
 import { deleteWorkspacePreset, loadWorkspaces, saveWorkspacePreset, type SavedWorkspace } from "./lib/workspaces";
 import { TitleBar } from "./components/TitleBar";
 import { MenuProvider } from "./menu/MenuProvider";
@@ -41,6 +42,10 @@ import {
 } from "./lib/recovery";
 import type { AgentPreview, Knowledge } from "./types";
 import { useEditorBridge } from "./lib/editor/useEditorBridge";
+
+// Modül düzeyinde sabit: satır içi nesne her render'da yeni kimlik alır, dockview bunu seçenek değişimi sayıp
+// updateOptions -> yeniden yerleşim yapar ve sash sürüklenirken panel başa zıplar.
+const DOCK_TAB_COMPONENTS = { editor: EditorTab };
 
 function HeaderActions({ containerApi, group, panels }: IDockviewHeaderActionsProps) {
   const [maximized, setMaximized] = useState(false);
@@ -592,7 +597,8 @@ export default function Workspace() {
           <DockviewReact
             className="dockview-theme-ydesk"
             components={DOCK_COMPONENTS}
-            tabComponents={{ editor: EditorTab }}
+            tabComponents={DOCK_TAB_COMPONENTS}
+            defaultTabComponent={DefaultTab}
             rightHeaderActionsComponent={HeaderActions}
             watermarkComponent={Watermark}
             onReady={onReady}

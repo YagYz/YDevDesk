@@ -7,5 +7,10 @@
   "general.handoffAgent": "Default handoff agent",
   "general.handoffAgent.none": "None",
   "general.handoffAgent.hint": "Agent opened when a handoff request names no target.",
+  "general.sessionsPerAgent": "Sessions per agent",
+  "general.sessionsPerAgent.hint": "Most recent sessions listed per agent in the Sessions tab (5-500).",
+  "tab.closeAgent.title": "Close AI session?",
+  "tab.closeAgent.body": "\"{name}\" is an open AI agent terminal. Closing it ends the running process.",
+  "tab.closeAgent.confirm": "Close",
   "titlebar.newSession": "New session"
 }

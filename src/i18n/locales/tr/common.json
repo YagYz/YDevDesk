@@ -7,5 +7,10 @@
   "general.handoffAgent": "Varsayılan devir ajanı",
   "general.handoffAgent.none": "Yok",
   "general.handoffAgent.hint": "Bir ajan devir isterken hedef belirtmezse açılacak ajan.",
+  "general.sessionsPerAgent": "Ajan başına oturum sayısı",
+  "general.sessionsPerAgent.hint": "Oturumlar sekmesinde her ajan için listelenen en güncel oturum sayısı (5-500).",
+  "tab.closeAgent.title": "AI oturumu kapatılsın mı?",
+  "tab.closeAgent.body": "\"{name}\" açık bir AI ajan terminali. Kapatırsan çalışan süreç sonlanır.",
+  "tab.closeAgent.confirm": "Kapat",
   "titlebar.newSession": "Yeni oturum"
 }
