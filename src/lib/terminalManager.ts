@@ -231,8 +231,18 @@ class TerminalManager {
     term.onData((data) => {
       invoke("write_pty", { sessionId: id, data }).catch(console.error);
     });
+    // PTY'ye boyut değişimi toplu gönderilir: her SIGWINCH'te kabuk/ajan TUI'si ekranı (Claude/Codex tüm geçmişi) baştan çizer.
+    // Sürükleme boyunca xterm yerelde uyarlanır; PTY'ye yalnızca hareket bittikten sonra son boyut gider.
+    let resizeTimer = 0;
+    let sent = "";
     term.onResize(({ cols, rows }) => {
-      invoke("resize_pty", { sessionId: id, cols, rows }).catch(() => {});
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        const key = `${cols}x${rows}`;
+        if (entry.disposed || key === sent) return;
+        sent = key;
+        invoke("resize_pty", { sessionId: id, cols, rows }).catch(() => {});
+      }, 300);
     });
 
     this.start(id, entry, initCmd, cwd).catch((e) => {

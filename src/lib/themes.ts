@@ -1,5 +1,5 @@
 import { api } from "./tauri";
-import { setEditorTokenOverrides } from "./editor/editorTokens";
+import { setEditorTokenOverrides, setEditorTransparent } from "./editor/editorTokens";
 import { DEFAULT_TERMINAL_COLORS, terminalManager } from "./terminalManager";
 import type { ThemeBackground, ThemeManifest, ThemeOverrides } from "../types";
 
@@ -93,7 +93,9 @@ function ensureLayer(): { layer: HTMLDivElement; dim: HTMLDivElement } {
   if (!layer) {
     layer = document.createElement("div");
     layer.id = "ydesk-bg-layer";
-    layer.style.cssText = "position:fixed;z-index:-1;pointer-events:none;background-position:center;background-repeat:no-repeat;";
+    // Ayrı GPU katmanı: blur bir kez hesaplanır, panel boyutlanırken her karede yeniden filtrelenmez.
+    layer.style.cssText =
+      "position:fixed;z-index:-1;pointer-events:none;background-position:center;background-repeat:no-repeat;will-change:transform;transform:translateZ(0);";
     const dim = document.createElement("div");
     dim.id = "ydesk-bg-dim";
     dim.style.cssText = "position:fixed;inset:0;z-index:-1;pointer-events:none;background:#000;";
@@ -103,7 +105,12 @@ function ensureLayer(): { layer: HTMLDivElement; dim: HTMLDivElement } {
   return { layer, dim: document.getElementById("ydesk-bg-dim") as HTMLDivElement };
 }
 
+/** Görsel varken body/dockview ara zeminleri saydamlaşır (App.css `html.ydesk-has-bg`); yoksa katmanın üstünü kapatıyorlardı. */
+const HAS_BG_CLASS = "ydesk-has-bg";
+
 function removeLayer(): void {
+  document.documentElement.classList.remove(HAS_BG_CLASS);
+  setEditorTransparent(false);
   document.getElementById("ydesk-bg-layer")?.remove();
   document.getElementById("ydesk-bg-dim")?.remove();
 }
@@ -118,6 +125,18 @@ function paintBackground(eff: EffectiveTheme["background"], url: string): void {
   layer.style.backgroundRepeat = eff.fit === "tile" ? "repeat" : "no-repeat";
   layer.style.filter = eff.blur > 0 ? `blur(${eff.blur}px)` : "none";
   dim.style.opacity = String(eff.dim);
+  document.documentElement.classList.add(HAS_BG_CLASS);
+  setEditorTransparent(true);
+}
+
+/**
+ * Terminal, dockview grubunun yarı saydam (--surface) zemini üstünde çizilir; iki katman çarpılınca görsel kayboluyordu.
+ * xterm zemini, grupla birlikte toplam opaklık tam `terminal` değerine eşit olacak şekilde hesaplanır:
+ * 1 - (1 - s)(1 - t) = T  →  t = 1 - (1 - T) / (1 - s). Terminal yüzeyden saydamsa grup zemini alt sınırdır (t = 0).
+ */
+export function terminalLayerOpacity(terminal: number, surface: number): number {
+  if (surface >= 1) return terminal;
+  return clamp(1 - (1 - terminal) / (1 - surface), 0, 1);
 }
 
 /**
@@ -144,7 +163,7 @@ export function applyTheme(theme: ThemeManifest | undefined, overrides?: ThemeOv
 
   terminalManager.applyTheme({
     colors: eff.terminalColors,
-    opacity: eff.terminalOpacity,
+    opacity: eff.background.image ? terminalLayerOpacity(eff.terminalOpacity, eff.surfaceOpacity) : eff.terminalOpacity,
     fontSize: eff.fontSize,
     cursorStyle: eff.cursorStyle,
   });

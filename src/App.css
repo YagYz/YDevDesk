@@ -106,6 +106,16 @@ body,
   --dv-tab-close-icon: none;
 }
 
+/* Arkaplan görseli (z-index:-1 katman) varken ara zeminler saydam: html opak zemin tuttuğu için body zemini
+   canvas'a aktarılmaz ve katmanın üstüne boyanır; üst üste binen yarı saydam katmanlar görseli tamamen örtüyordu.
+   Görsel yalnızca panel yüzeylerinin (--surface, opaklıkla türetilir) arkasında görünür. */
+html.ydesk-has-bg body {
+  background-color: transparent;
+}
+html.ydesk-has-bg .dockview-theme-ydesk {
+  --dv-background-color: transparent;
+}
+
 .dockview-theme-ydesk .dv-groupview {
   border: 1px solid var(--border);
 }
@@ -150,4 +160,10 @@ body,
 
 [draggable="true"] {
   -webkit-user-drag: element;
+}
+
+/* xterm 6 tema zeminini kaydırılabilir öğeye yazar; xterm.css'teki `.xterm-viewport { background-color: #000 }`
+   ezilmediği için saydam terminal zemini her zaman siyah görünüyordu. */
+.xterm .xterm-viewport {
+  background-color: transparent !important;
 }

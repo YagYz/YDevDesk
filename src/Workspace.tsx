@@ -30,9 +30,11 @@ import { SyncSetupModal, shouldShowSyncSetupOnLaunch } from "./components/SyncSe
 import { api } from "./lib/tauri";
 import { KnowledgeModal } from "./components/KnowledgeModal";
 import { panelHistory } from "./lib/panelHistory";
+import { installGroupSizePreservation } from "./lib/groupSizes";
 import {
   markSessionCleanExit,
   markSessionRunning,
+  missingPanels,
   readPreviousCrashSnapshot,
   snapshotFromDockview,
   type RecoverySnapshot,
@@ -332,6 +334,12 @@ export default function Workspace() {
     (e: DockviewReadyEvent) => {
       const api = e.api;
       apiRef.current = api;
+      // Grup kapanınca dockview kardeşleri eşitliyor; modül ölçüleri korunsun, alanı terminal/editör alsın.
+      installGroupSizePreservation(api, (view) =>
+        ((view as { panels?: { api: { component: string } }[] }).panels ?? []).some((p) =>
+          [TERMINAL_COMPONENT, EDITOR_COMPONENT, MARKDOWN_COMPONENT].includes(p.api.component),
+        ),
+      );
       const prevCrash = readPreviousCrashSnapshot();
 
       let restored = false;
@@ -352,9 +360,11 @@ export default function Workspace() {
       }
 
       panelHistory.captureSnapshot(api);
+      // Uyarı yalnızca düzende gerçekten eksik panel varsa çıkar (temiz kapanışta beforeunload kaçabiliyor).
+      const lost = prevCrash ? missingPanels(prevCrash, api.panels.map((p) => p.id)) : [];
       markSessionRunning(snapshotFromDockview(api));
-      if (prevCrash) {
-        setCrashBanner(prevCrash);
+      if (prevCrash && lost.length > 0) {
+        setCrashBanner({ ...prevCrash, panels: lost });
       }
 
       api.onDidRemovePanel((p) => {
@@ -377,10 +387,13 @@ export default function Workspace() {
       api.onDidActivePanelChange(({ panel: p }) => {
         if (p && p.api.component === TERMINAL_COMPONENT) lastTerminalRef.current = p.id;
       });
-      api.onDidLayoutChange(() => {
-        panelHistory.captureSnapshot(api);
+      api.onDidLayoutChange((e) => {
+        // Yalnızca ölçü değiştiyse (sash sürükleme) her harekette toJSON yapılmaz; snapshot hareket durunca alınır.
+        const geometryOnly = e.reasons.size === 1 && e.reasons.has("geometry");
+        if (!geometryOnly) panelHistory.captureSnapshot(api);
         window.clearTimeout(saveTimer.current);
         saveTimer.current = window.setTimeout(() => {
+          if (geometryOnly) panelHistory.captureSnapshot(api);
           saveLayout(api);
           markSessionRunning(snapshotFromDockview(api));
           markSectionDirty("layout");
@@ -532,12 +545,13 @@ export default function Workspace() {
       <MenuProvider>
       <MenuEffects />
       <LspBridge />
-      <div className="h-full w-full flex flex-col bg-[var(--bg)]">
+      {/* Zemin body'den gelir; burada tekrar boyanırsa arkaplan görselinin üstüne ikinci katman biner. */}
+      <div className="h-full w-full flex flex-col">
         <TitleBar onSettings={() => setSettingsTab("connections")} />
         {crashBanner && (
           <div className="flex items-center justify-between gap-3 px-3 py-1.5 bg-amber-500/10 border-b border-amber-500/30 text-xs text-amber-200">
             <span>
-              Önceki oturum beklenmedik şekilde kapandı ({crashBanner.panels.length} panel kayıtlı).
+              Önceki oturum beklenmedik şekilde kapandı ({crashBanner.panels.length} panel geri yüklenemedi).
             </span>
             <div className="flex items-center gap-2 shrink-0">
               <button
