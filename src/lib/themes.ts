@@ -93,7 +93,9 @@ function ensureLayer(): { layer: HTMLDivElement; dim: HTMLDivElement } {
   if (!layer) {
     layer = document.createElement("div");
     layer.id = "ydesk-bg-layer";
-    layer.style.cssText = "position:fixed;z-index:-1;pointer-events:none;background-position:center;background-repeat:no-repeat;";
+    // Ayrı GPU katmanı: blur bir kez hesaplanır, panel boyutlanırken her karede yeniden filtrelenmez.
+    layer.style.cssText =
+      "position:fixed;z-index:-1;pointer-events:none;background-position:center;background-repeat:no-repeat;will-change:transform;transform:translateZ(0);";
     const dim = document.createElement("div");
     dim.id = "ydesk-bg-dim";
     dim.style.cssText = "position:fixed;inset:0;z-index:-1;pointer-events:none;background:#000;";
