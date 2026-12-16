@@ -398,7 +398,9 @@ fn codex_state(path: &Path, bin: &str) -> Result<(Mcp, bool), String> {
     match marked_state(&text, TOML_START, TOML_END) {
         Marked::Broken => Err(format!("{}: işaretçi çifti eksik/bozuk; elle düzeltin", path.display())),
         Marked::Present(..) => {
-            let same = block_same(&text, TOML_START, TOML_END, &codex_block(bin)) == Some(true);
+            // Codex config.toml'u kendisi yeniden yazabilir (tırnak türü, boşluk): metin farkı değil, anlam karşılaştırılır.
+            let same = block_same(&text, TOML_START, TOML_END, &codex_block(bin)) == Some(true)
+                || codex_entry_matches(&parsed, bin);
             Ok((if same { Mcp::Same } else { Mcp::Different }, false))
         }
         Marked::Absent => {
@@ -410,6 +412,19 @@ fn codex_state(path: &Path, bin: &str) -> Result<(Mcp, bool), String> {
             Ok((if manual { Mcp::Same } else { Mcp::Absent }, manual))
         }
     }
+}
+
+/// `[mcp_servers.<MCP_NAME>]` girdisi bu ikiliyi `--mcp` ile çalıştırıyor mu (biçimden bağımsız).
+fn codex_entry_matches(parsed: &toml::Table, bin: &str) -> bool {
+    let Some(entry) = parsed.get("mcp_servers").and_then(|v| v.as_table()).and_then(|t| t.get(MCP_NAME)).and_then(|v| v.as_table()) else {
+        return false;
+    };
+    let args_ok = entry
+        .get("args")
+        .and_then(|a| a.as_array())
+        .map(|a| a.len() == 1 && a[0].as_str() == Some("--mcp"))
+        .unwrap_or(false);
+    entry.get("command").and_then(|c| c.as_str()) == Some(bin) && args_ok
 }
 
 /// TOML dizgesi: tercihen literal (tek tırnak, kaçışsız); `'` veya satır sonu varsa kaçışlı temel dizge.
@@ -888,6 +903,19 @@ mod tests {
         // tek tırnaklı yol: kaçışlı temel dizge, yine geçerli TOML
         assert_eq!(toml_str("a'b\\c"), "\"a'b\\\\c\"");
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn codex_reformatted_block_with_same_meaning_is_not_drift() {
+        let home = tmp_home("codex_reformat");
+        let cfg = codex_config(&home);
+        std::fs::create_dir_all(cfg.parent().unwrap()).unwrap();
+        let text = format!(
+            "{TOML_START}\n[mcp_servers.{MCP_NAME}]\ncommand = \"/opt/ydev desk\"\nargs = [ \"--mcp\" ]\n{TOML_END}\n"
+        );
+        std::fs::write(&cfg, text).unwrap();
+        assert_eq!(codex_state(&cfg, "/opt/ydev desk").unwrap(), (Mcp::Same, false));
+        assert_eq!(codex_state(&cfg, "/other").unwrap(), (Mcp::Different, false));
     }
 
     #[test]

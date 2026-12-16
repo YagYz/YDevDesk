@@ -93,6 +93,7 @@ export function normalizeSettings(saved: any, cfg: HomelabConfig, projectsRoot: 
       recent_folders: Array.isArray(saved.recent_folders) ? saved.recent_folders.filter((x: unknown) => typeof x === "string") : [],
       trusted_servers: Array.isArray(saved.trusted_servers) ? saved.trusted_servers.filter((x: unknown) => typeof x === "string") : [],
       disabled_extensions: Array.isArray(saved.disabled_extensions) ? saved.disabled_extensions.filter((x: unknown) => typeof x === "string") : [],
+      sessions_per_agent: clampSessionsPerAgent(saved.sessions_per_agent),
       handoff_default_agent: ["claude", "agy", "codex"].includes(saved.handoff_default_agent) ? saved.handoff_default_agent : "",
     };
   }
@@ -101,4 +102,13 @@ export function normalizeSettings(saved: any, cfg: HomelabConfig, projectsRoot: 
   if (cfg.ynetmon_url) connections.push({ id: newId(), name: "YNetMon", type: "ynetmon", url: cfg.ynetmon_url, key: cfg.ynetmon_key });
   if (projectsRoot) connections.push({ id: newId(), name: "Projeler", type: "projects-root", path: projectsRoot });
   return { connections, disabled_modules: [], quick_actions: DEFAULT_QUICK_ACTIONS, terminal_presets: DEFAULT_TERMINAL_PRESETS, notifications: DEFAULT_NOTIFICATIONS, theme_id: "deep-navy", theme_overrides: {}, window_controls: "mac" };
+}
+
+export const DEFAULT_SESSIONS_PER_AGENT = 30;
+
+/** Ajan başına oturum sayısını 5-500 aralığına sıkıştırır; geçersizse varsayılan. */
+export function clampSessionsPerAgent(v: unknown): number {
+  const n = typeof v === "number" ? v : Number(v);
+  if (!Number.isFinite(n)) return DEFAULT_SESSIONS_PER_AGENT;
+  return Math.min(500, Math.max(5, Math.round(n)));
 }

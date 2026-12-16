@@ -32,7 +32,8 @@ import type {
 export const api = {
   loadConfig: () => invoke<HomelabConfig>("load_homelab_config"),
   saveConfig: (cfg: HomelabConfig) => invoke<void>("save_homelab_config", { cfg }),
-  agentStatus: () => invoke<AgentStatus>("get_agent_status"),
+  agentStatus: (sessionLimit?: number, pinnedIds?: string[]) =>
+    invoke<AgentStatus>("get_agent_status", { sessionLimit: sessionLimit ?? null, pinnedIds: pinnedIds ?? null }),
   listAgentMarkdowns: (projectRoots?: string[]) =>
     invoke<AgentMarkdownFile[]>("list_agent_markdowns", { projectRoots: projectRoots ?? [] }),
   readMarkdownFile: (path: string, projectRoots?: string[]) =>

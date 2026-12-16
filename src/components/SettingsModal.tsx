@@ -32,7 +32,7 @@ import { ReleaseNoteSection } from "./ReleaseNotesModal";
 import { RELEASE_NOTES } from "../lib/releaseNotes";
 import { currentLang, useT } from "../i18n/useT";
 import type { TKey } from "../i18n/index.ts";
-import { CONNECTION_TYPES, hasConnection, newId } from "../lib/settings";
+import { CONNECTION_TYPES, DEFAULT_SESSIONS_PER_AGENT, clampSessionsPerAgent, hasConnection, newId } from "../lib/settings";
 import { playChime } from "../lib/sound";
 import { notify } from "../lib/notify";
 import type { AppSettings, Connection, ConnectionType, UpdateCheckResult, WindowControlsStyle } from "../types";
@@ -62,6 +62,7 @@ export function SettingsModal({ onClose, initialTab = "connections" }: { onClose
   const ws = useWorkspace();
   const tr = useT();
   const [draft, setDraft] = useState<AppSettings>(settings);
+  const [sessionsText, setSessionsText] = useState(String(settings.sessions_per_agent ?? DEFAULT_SESSIONS_PER_AGENT));
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -223,6 +224,26 @@ export function SettingsModal({ onClose, initialTab = "connections" }: { onClose
               <option value="codex">OpenAI Codex</option>
             </select>
             <p className="text-[10px] text-[var(--txt-dim)]">{tr("general.handoffAgent.hint")}</p>
+            <label className="block text-xs text-[var(--txt-muted)] pt-2">{tr("general.sessionsPerAgent")}</label>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={sessionsText}
+              onChange={(e) => {
+                const raw = e.target.value.replace(/\D/g, "").slice(0, 3);
+                setSessionsText(raw);
+                // Yazarken sıkıştırma yok ("4" -> "40"); yalnızca geçerli aralıktaki değer taslağa yazılır.
+                const n = Number(raw);
+                if (raw && n >= 5 && n <= 500) setDraft({ ...draft, sessions_per_agent: n });
+              }}
+              onBlur={() => {
+                const n = clampSessionsPerAgent(sessionsText || DEFAULT_SESSIONS_PER_AGENT);
+                setSessionsText(String(n));
+                setDraft({ ...draft, sessions_per_agent: n });
+              }}
+              className={input}
+            />
+            <p className="text-[10px] text-[var(--txt-dim)]">{tr("general.sessionsPerAgent.hint")}</p>
           </div>
         )}
 

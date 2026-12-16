@@ -58,5 +58,11 @@ export default function TerminalPanel({ api, params }: IDockviewPanelProps<Termi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api]);
 
-  return <div ref={ref} className="h-full w-full min-w-0 overflow-hidden" onMouseDown={() => terminalManager.focus(api.id)} />;
+  // xterm elemanı fit sonrası piksel boyutu alır; akışta kalırsa sütun daralırken ebeveyni itip boyutlandırmada
+  // kendi kendine büyüyüp küçülme döngüsü yaratır. Mutlak konumlu iç kap bu geri beslemeyi keser.
+  return (
+    <div className="relative h-full w-full min-w-0 overflow-hidden" style={{ contain: "strict" }}>
+      <div ref={ref} className="absolute inset-0 overflow-hidden" onMouseDown={() => terminalManager.focus(api.id)} />
+    </div>
+  );
 }

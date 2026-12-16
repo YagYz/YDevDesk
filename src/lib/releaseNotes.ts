@@ -13,6 +13,16 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "1.7.2",
+    title: "Panel sürükleme, oturum listesi ve MCP güncelleme düzeltmeleri",
+    items: [
+      "Panel kenarını sürüklerken panelin başlangıç konumuna zıplayıp geri gelmesi giderildi.",
+      "Ayarlar > Genel'e \"Ajan başına oturum sayısı\" eklendi (5-500, varsayılan 30). Sabitlenen oturumlar sınırın dışında kalsa da listede görünür.",
+      "Açık bir AI ajan sekmesi kapatılırken onay isteniyor.",
+      "Codex config.toml yeniden biçimlendirilse bile MCP güncelleme penceresi her açılışta tekrar çıkmıyor.",
+    ],
+  },
+  {
     version: "1.7.1",
     title: "Arkaplan görseli, düzen ve akıcılık düzeltmeleri",
     items: [
