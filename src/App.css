@@ -161,3 +161,9 @@ html.ydesk-has-bg .dockview-theme-ydesk {
 [draggable="true"] {
   -webkit-user-drag: element;
 }
+
+/* xterm 6 tema zeminini kaydırılabilir öğeye yazar; xterm.css'teki `.xterm-viewport { background-color: #000 }`
+   ezilmediği için saydam terminal zemini her zaman siyah görünüyordu. */
+.xterm .xterm-viewport {
+  background-color: transparent !important;
+}
