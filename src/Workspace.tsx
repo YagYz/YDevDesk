@@ -34,6 +34,7 @@ import { installGroupSizePreservation } from "./lib/groupSizes";
 import {
   markSessionCleanExit,
   markSessionRunning,
+  missingPanels,
   readPreviousCrashSnapshot,
   snapshotFromDockview,
   type RecoverySnapshot,
@@ -359,9 +360,11 @@ export default function Workspace() {
       }
 
       panelHistory.captureSnapshot(api);
+      // Uyarı yalnızca düzende gerçekten eksik panel varsa çıkar (temiz kapanışta beforeunload kaçabiliyor).
+      const lost = prevCrash ? missingPanels(prevCrash, api.panels.map((p) => p.id)) : [];
       markSessionRunning(snapshotFromDockview(api));
-      if (prevCrash) {
-        setCrashBanner(prevCrash);
+      if (prevCrash && lost.length > 0) {
+        setCrashBanner({ ...prevCrash, panels: lost });
       }
 
       api.onDidRemovePanel((p) => {
@@ -544,7 +547,7 @@ export default function Workspace() {
         {crashBanner && (
           <div className="flex items-center justify-between gap-3 px-3 py-1.5 bg-amber-500/10 border-b border-amber-500/30 text-xs text-amber-200">
             <span>
-              Önceki oturum beklenmedik şekilde kapandı ({crashBanner.panels.length} panel kayıtlı).
+              Önceki oturum beklenmedik şekilde kapandı ({crashBanner.panels.length} panel geri yüklenemedi).
             </span>
             <div className="flex items-center gap-2 shrink-0">
               <button

@@ -60,6 +60,16 @@ export function readPreviousCrashSnapshot(): RecoverySnapshot | null {
   }
 }
 
+/**
+ * Önceki oturumda olup geri yüklenen düzende bulunmayan paneller.
+ * Tauri'de pencere kapanırken `beforeunload` her zaman tetiklenmediğinden `cleanExit` tek başına güvenilmez;
+ * düzen zaten eksiksiz geri yüklendiyse kurtarılacak bir şey yoktur.
+ */
+export function missingPanels(snapshot: RecoverySnapshot, presentIds: Iterable<string>): RecoveryPanelInfo[] {
+  const present = new Set(presentIds);
+  return snapshot.panels.filter((p) => !present.has(p.id));
+}
+
 export function snapshotFromDockview(api: DockviewApi): RecoveryPanelInfo[] {
   return api.panels.map((p) => ({
     id: p.id,
