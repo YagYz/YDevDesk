@@ -298,6 +298,8 @@ export type AppSettings = {
   disabled_extensions?: string[];
   /** Ajan devrinde hedef belirtilmezse açılacak ajan; "" = yok. */
   handoff_default_agent?: "" | "claude" | "agy" | "codex";
+  /** Oturumlar sekmesinde ajan başına listelenen en fazla oturum (5-500, varsayılan 30). */
+  sessions_per_agent?: number;
 };
 
 /** Editör: `list_dir` girdisi. */

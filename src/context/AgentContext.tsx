@@ -26,6 +26,12 @@ export const INITIAL_AGENT: AgentStatus = {
   flows: [],
 };
 
+/** Sabitlenmiş oturum kimlikleri (tam id): ajan başına sınırı aşsalar da listede kalmaları için backend'e gider. */
+let pinnedSessionIds: string[] = [];
+export function setPinnedSessionIds(keys: string[]): void {
+  pinnedSessionIds = keys.map((k) => k.slice(k.indexOf(":") + 1)).filter(Boolean);
+}
+
 export type AgentContextValue = {
   agent: AgentStatus;
   usage: UsageAnalytics | null;
@@ -43,7 +49,8 @@ export function useAgent(): AgentContextValue {
 }
 
 export function AgentProvider({ children }: { children: ReactNode }) {
-  const { projectRoots, configLoaded } = useSettings();
+  const { projectRoots, configLoaded, settings } = useSettings();
+  const sessionLimit = settings.sessions_per_agent;
   const [agent, setAgent] = useState<AgentStatus>(INITIAL_AGENT);
   const [usage, setUsage] = useState<UsageAnalytics | null>(null);
   const [markdowns, setMarkdowns] = useState<AgentMarkdownFile[]>([]);
@@ -51,7 +58,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
   useVisibilityPoll(
     async () => {
       try {
-        const s = await api.agentStatus();
+        const s = await api.agentStatus(sessionLimit, pinnedSessionIds);
         setAgent(s);
       } catch (e) {
         console.error("Ajan durumu alınamadı:", e);

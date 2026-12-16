@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bot, Check, Copy, FileText, Folder, Pencil, Pin, Play, Search, Trash2, Users, Zap } from "lucide-react";
 import { useData } from "../context/DataContext";
+import { setPinnedSessionIds } from "../context/AgentContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { formatAgo } from "../lib/format";
 import { api } from "../lib/tauri";
@@ -110,6 +111,10 @@ export default function SessionsPanel() {
       })
       .catch(() => {});
   }, [syncedSessionPrefsVersion]);
+
+  useEffect(() => {
+    setPinnedSessionIds(Object.keys(prefs.pinned).filter((k) => prefs.pinned[k]));
+  }, [prefs.pinned]);
 
   const updatePrefs = (updater: (prev: SessionPrefs) => SessionPrefs) => {
     setPrefs((prev) => {
@@ -319,7 +324,7 @@ export default function SessionsPanel() {
       ) : (
       <section>
         <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-[var(--txt-dim)] mb-1.5">
-          <span>Son Oturumlar (Maks 50)</span>
+          <span>Son Oturumlar</span>
           <span className="font-mono">{filtered.length}</span>
         </div>
 

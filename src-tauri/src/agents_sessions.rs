@@ -305,6 +305,8 @@ fn scan_agy_subagent_ids(t_path: &std::path::Path) -> std::collections::HashSet<
 fn collect_agy_sessions(
     agy_dir: &std::path::Path,
     now: std::time::SystemTime,
+    limit: usize,
+    keep: &std::collections::HashSet<String>,
 ) -> (Vec<ActiveAgentSession>, Option<std::path::PathBuf>) {
     let brain_dir = agy_dir.join("brain");
     let mut found = Vec::new();
@@ -337,10 +339,11 @@ fn collect_agy_sessions(
     let mut sessions = Vec::new();
 
     for (diff_secs, full_id, t_path) in found {
-        if sessions.len() >= 30 {
-            break;
-        }
         if known_subagents.contains(&full_id) {
+            continue;
+        }
+        // Sınır dolsa da sabitlenmiş oturumlar listede kalır.
+        if sessions.len() >= limit && !keep.contains(&full_id) {
             continue;
         }
         let head = read_head(&t_path, 16 * 1024);
@@ -433,7 +436,16 @@ fn extract_claude_subagent_parent_id(f_path: &std::path::Path) -> Option<String>
     None
 }
 
-fn collect_claude_sessions(home: &std::path::Path, now: std::time::SystemTime) -> Vec<ActiveAgentSession> {
+/// Sınırın ötesindeki dosya, sabitlenmiş bir oturuma ait mi (oturum kimliği dosya adında geçer).
+fn keep_file(path: &std::path::Path, keep: &std::collections::HashSet<String>) -> bool {
+    if keep.is_empty() {
+        return false;
+    }
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+    keep.iter().any(|k| !k.is_empty() && stem.contains(k.as_str()))
+}
+
+fn collect_claude_sessions(home: &std::path::Path, now: std::time::SystemTime, limit: usize, keep: &std::collections::HashSet<String>) -> Vec<ActiveAgentSession> {
     let projects_dir = home.join(".claude").join("projects");
     let mut files = Vec::new();
     let mut subagent_counts: HashMap<String, u32> = HashMap::new();
@@ -474,7 +486,10 @@ fn collect_claude_sessions(home: &std::path::Path, now: std::time::SystemTime) -
     files.sort_by_key(|f| f.0);
 
     let mut sessions = Vec::new();
-    for (diff_secs, f_path) in files.into_iter().take(30) {
+    for (idx, (diff_secs, f_path)) in files.into_iter().enumerate() {
+        if idx >= limit && !keep_file(&f_path, keep) {
+            continue;
+        }
         let stem = f_path
             .file_stem()
             .and_then(|s| s.to_str())
@@ -573,7 +588,7 @@ pub(crate) fn walk_jsonl_depth(
     }
 }
 
-fn collect_codex_sessions(home: &std::path::Path, now: std::time::SystemTime) -> Vec<ActiveAgentSession> {
+fn collect_codex_sessions(home: &std::path::Path, now: std::time::SystemTime, limit: usize, keep: &std::collections::HashSet<String>) -> Vec<ActiveAgentSession> {
     let codex_dir = home.join(".codex");
     let mut index_titles: HashMap<String, String> = HashMap::new();
     let index_path = codex_dir.join("session_index.jsonl");
@@ -597,7 +612,10 @@ fn collect_codex_sessions(home: &std::path::Path, now: std::time::SystemTime) ->
     files.sort_by_key(|f| f.0);
 
     let mut sessions = Vec::new();
-    for (diff_secs, f_path) in files.into_iter().take(30) {
+    for (idx, (diff_secs, f_path)) in files.into_iter().enumerate() {
+        if idx >= limit && !keep_file(&f_path, keep) {
+            continue;
+        }
         let mut full_id = String::new();
         let mut cwd: Option<String> = None;
         let mut title = String::new();
@@ -1347,19 +1365,26 @@ fn build_file_view(
 }
 
 /// Disk üzerindeki tüm ajan oturumları, en yeniden eskiye (cwd'ye göre arama için).
+/// Ajan başına varsayılan oturum sayısı; ayarlardan değiştirilebilir (`sessions_per_agent`).
+pub(crate) const DEFAULT_SESSIONS_PER_AGENT: usize = 30;
+
 pub(crate) fn recent_sessions() -> Vec<ActiveAgentSession> {
+    let limit = DEFAULT_SESSIONS_PER_AGENT;
+    let keep = std::collections::HashSet::new();
     let home = dirs::home_dir().unwrap_or_default();
     let agy_dir = home.join(".gemini").join("antigravity-cli");
     let now = std::time::SystemTime::now();
-    let mut list = collect_agy_sessions(&agy_dir, now).0;
-    list.extend(collect_claude_sessions(&home, now));
-    list.extend(collect_codex_sessions(&home, now));
+    let mut list = collect_agy_sessions(&agy_dir, now, limit, &keep).0;
+    list.extend(collect_claude_sessions(&home, now, limit, &keep));
+    list.extend(collect_codex_sessions(&home, now, limit, &keep));
     list.sort_by_key(|s| s.updated_ago_secs);
     list
 }
 
 #[tauri::command]
-pub fn get_agent_status() -> AgentStatus {
+pub fn get_agent_status(session_limit: Option<usize>, pinned_ids: Option<Vec<String>>) -> AgentStatus {
+    let keep: std::collections::HashSet<String> = pinned_ids.unwrap_or_default().into_iter().collect();
+    let limit = session_limit.unwrap_or(DEFAULT_SESSIONS_PER_AGENT).clamp(5, 500);
     let home = dirs::home_dir().unwrap_or_default();
     let agy_dir = home.join(".gemini").join("antigravity-cli");
     let now = std::time::SystemTime::now();
@@ -1372,7 +1397,7 @@ pub fn get_agent_status() -> AgentStatus {
     let status = read_agy_status_file(&agy_dir, now);
 
     // Disk üzerindeki AGY, Claude Code ve Codex oturumlarını tara (en güncel 50 oturum)
-    let (mut agy_sessions, _) = collect_agy_sessions(&agy_dir, now);
+    let (mut agy_sessions, _) = collect_agy_sessions(&agy_dir, now, limit, &keep);
     // Her AGY oturumu kendi anlık görüntüsünü kullanır; model listede de gösterilir.
     let mut agy_status: HashMap<String, AgyStatusFile> = HashMap::new();
     for s in agy_sessions.iter_mut() {
@@ -1390,8 +1415,8 @@ pub fn get_agent_status() -> AgentStatus {
         }
     }
     let mut session_list = agy_sessions;
-    session_list.extend(collect_claude_sessions(&home, now));
-    session_list.extend(collect_codex_sessions(&home, now));
+    session_list.extend(collect_claude_sessions(&home, now, limit, &keep));
+    session_list.extend(collect_codex_sessions(&home, now, limit, &keep));
     session_list.sort_by_key(|s| s.updated_ago_secs);
     session_list.truncate(50);
 
