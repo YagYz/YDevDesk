@@ -32,7 +32,8 @@ export const THEME_LIGHT = "ydevdesk-light";
 export function builtinThemeName(light: boolean): string {
   const base = light ? THEME_LIGHT : THEME_DARK;
   const key = getEditorTokenKey();
-  return key ? `${base}~${key}` : base;
+  // Monaco yalnızca [a-z0-9-] kabul eder ("~" → "Illegal theme name!"); anahtar base36 olduğundan "-t" ile eklenir.
+  return key ? `${base}-t${key}` : base;
 }
 
 /** Dark+/Light+ üstüne temanın `editor.tokens` değerleri (sonradan gelen kural kazanır). */
