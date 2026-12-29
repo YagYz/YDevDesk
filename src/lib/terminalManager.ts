@@ -42,6 +42,9 @@ export function withAlpha(color: string, alpha: number): string {
 const FONT =
   '"JetBrainsMono Nerd Font", "JetBrainsMono Nerd Font Mono", "MesloLGS Nerd Font", "JetBrains Mono", Menlo, Monaco, monospace';
 
+/** Onay bu kadar çıktı işlenince toplu gönderilir; Rust'taki MAX_UNACKED'den küçük olmalı. */
+const ACK_BATCH = 64 * 1024;
+
 type Entry = {
   term: Terminal;
   fit: FitAddon;
@@ -271,9 +274,19 @@ class TerminalManager {
   }
 
   private async start(id: string, entry: Entry, initCmd?: string, cwd?: string): Promise<void> {
+    // İşlenen çıktı Rust'a bildirilir; bildirilmezse okuma durur (sonsuz çıktı belleği doldurmasın).
+    let unacked = 0;
     // Önce dinleyiciler kaydedilir, böylece ilk çıktı kaçmaz.
     const unData = await listen<string>(`pty-data-${id}`, (ev) => {
-      if (!entry.disposed) entry.term.write(ev.payload);
+      if (!entry.disposed) {
+        const len = ev.payload.length;
+        entry.term.write(ev.payload, () => {
+          unacked += len;
+          if (unacked < ACK_BATCH) return;
+          invoke("ack_pty", { sessionId: id, len: unacked }).catch(() => {});
+          unacked = 0;
+        });
+      }
       if (!entry.ready) {
         entry.ready = true;
         // Kabuk (özellikle PowerShell) ilk çıktıdan sonra istemi kurar; kısa bekleyip komutları yaz.

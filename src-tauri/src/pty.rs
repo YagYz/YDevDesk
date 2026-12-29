@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
@@ -13,6 +13,50 @@ pub struct PtySession {
     writer: Box<dyn Write + Send>,
     master: Box<dyn MasterPty + Send>,
     child: Box<dyn Child + Send + Sync>,
+    flow: Arc<Flow>,
+}
+
+/// Arayüzün henüz işlemediği en fazla çıktı (UTF-16 birimi, JS `string.length` ile aynı ölçü).
+const MAX_UNACKED: usize = 512 * 1024;
+
+/// Çıktı akış kontrolü: arayüz yetişemezse okuma durur, PTY tamponu dolar ve program yazarken bekler.
+/// Bu olmadan sonsuz döngüde yazan bir program webview belleğini sınırsız büyütüp uygulamayı çökertir.
+#[derive(Default)]
+pub struct Flow {
+    state: Mutex<FlowState>,
+    changed: Condvar,
+}
+
+#[derive(Default)]
+struct FlowState {
+    unacked: usize,
+    closed: bool,
+}
+
+impl Flow {
+    /// Gönderilecek çıktıyı sayar; sınır aşıldıysa arayüz onaylayana kadar bekler. Oturum kapandıysa false.
+    fn reserve(&self, len: usize) -> bool {
+        let Ok(guard) = self.state.lock() else { return false };
+        let Ok(mut s) = self.changed.wait_while(guard, |s| !s.closed && s.unacked >= MAX_UNACKED) else {
+            return false;
+        };
+        s.unacked += len;
+        !s.closed
+    }
+
+    fn ack(&self, len: usize) {
+        if let Ok(mut s) = self.state.lock() {
+            s.unacked = s.unacked.saturating_sub(len);
+        }
+        self.changed.notify_all();
+    }
+
+    fn close(&self) {
+        if let Ok(mut s) = self.state.lock() {
+            s.closed = true;
+        }
+        self.changed.notify_all();
+    }
 }
 
 pub struct TerminalState {
@@ -173,7 +217,9 @@ pub(crate) fn knowledge_env(session_id: &str, init_cmd: Option<&str>) -> Vec<(St
 pub fn start_pty(app: AppHandle, state: State<'_, TerminalState>, session_id: String, cols: u16, rows: u16, init_cmd: Option<String>, cwd: Option<String>) -> Result<(), String> {
     {
         let sessions = state.sessions.lock().map_err(|e| e.to_string())?;
-        if sessions.contains_key(&session_id) {
+        if let Some(s) = sessions.get(&session_id) {
+            // Arayüz yeniden yüklendiyse eski çıktının onayı hiç gelmez; okuma takılı kalmasın.
+            s.flow.ack(usize::MAX);
             return Ok(());
         }
     }
@@ -235,6 +281,7 @@ pub fn start_pty(app: AppHandle, state: State<'_, TerminalState>, session_id: St
             },
         );
     }
+    let flow = Arc::new(Flow::default());
     {
         let mut sessions = state.sessions.lock().map_err(|e| e.to_string())?;
         sessions.insert(
@@ -243,6 +290,7 @@ pub fn start_pty(app: AppHandle, state: State<'_, TerminalState>, session_id: St
                 writer,
                 master: pair.master,
                 child,
+                flow: flow.clone(),
             },
         );
     }
@@ -277,7 +325,11 @@ pub fn start_pty(app: AppHandle, state: State<'_, TerminalState>, session_id: St
             };
             let chunk: Vec<u8> = pending.drain(..valid_up_to).collect();
             if !chunk.is_empty() {
-                let _ = app.emit(&event_name, String::from_utf8_lossy(&chunk).to_string());
+                let text = String::from_utf8_lossy(&chunk).to_string();
+                if !flow.reserve(text.encode_utf16().count()) {
+                    break;
+                }
+                let _ = app.emit(&event_name, text);
             }
         }
         if let Ok(mut act) = activity.lock() {
@@ -309,6 +361,16 @@ pub fn write_pty(state: State<'_, TerminalState>, session_id: String, data: Stri
     Ok(())
 }
 
+// 2a. Arayüzün işlediği çıktı miktarı (akış kontrolü)
+#[tauri::command]
+pub fn ack_pty(state: State<'_, TerminalState>, session_id: String, len: usize) -> Result<(), String> {
+    let sessions = state.sessions.lock().map_err(|e| e.to_string())?;
+    if let Some(session) = sessions.get(&session_id) {
+        session.flow.ack(len);
+    }
+    Ok(())
+}
+
 // 2b. PTY Boyutlandırma (terminal paneli yeniden boyutlandığında kabuğa bildirilir)
 #[tauri::command]
 pub fn resize_pty(state: State<'_, TerminalState>, session_id: String, cols: u16, rows: u16) -> Result<(), String> {
@@ -335,6 +397,7 @@ pub fn close_pty(state: State<'_, TerminalState>, session_id: String) -> Result<
     }
     let mut sessions = state.sessions.lock().map_err(|e| e.to_string())?;
     if let Some(mut session) = sessions.remove(&session_id) {
+        session.flow.close();
         let _ = session.child.kill();
     }
     Ok(())
@@ -348,6 +411,29 @@ mod tests {
 
     fn env_get(v: &[(String, String)], k: &str) -> Option<String> {
         v.iter().find(|(key, _)| key == k).map(|(_, val)| val.clone())
+    }
+
+    #[test]
+    fn flow_blocks_until_acked() {
+        let flow = Arc::new(Flow::default());
+        assert!(flow.reserve(MAX_UNACKED));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let f = flow.clone();
+        thread::spawn(move || tx.send(f.reserve(1)));
+        assert!(rx.recv_timeout(Duration::from_millis(100)).is_err(), "sınırda beklemeli");
+        flow.ack(1);
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)), Ok(true));
+    }
+
+    #[test]
+    fn flow_close_releases_reader() {
+        let flow = Arc::new(Flow::default());
+        assert!(flow.reserve(MAX_UNACKED));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let f = flow.clone();
+        thread::spawn(move || tx.send(f.reserve(1)));
+        flow.close();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)), Ok(false));
     }
 
     #[test]

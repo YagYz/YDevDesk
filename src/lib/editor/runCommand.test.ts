@@ -1,7 +1,7 @@
 // Çalıştırma: node --test src/lib/editor/runCommand.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildRunCommand, canRun, shellKindFromName } from "./runCommand.ts";
+import { buildRunCommand, canRun, isMarkdown, shellKindFromName } from "./runCommand.ts";
 
 test("posix", () => {
   assert.equal(buildRunCommand("/home/u/p", "a.py"), "cd '/home/u/p' && python3 'a.py'");
@@ -44,4 +44,12 @@ test("kabuk türü ve desteklenen uzantı", () => {
   assert.equal(shellKindFromName("zsh", false), "posix");
   assert.equal(canRun("X.PY"), true);
   assert.equal(buildRunCommand("/p", "a.txt"), null);
+});
+
+test("Markdown dosyaları komutla değil önizlemeyle açılır", () => {
+  assert.equal(isMarkdown("docs/README.MD"), true);
+  assert.equal(isMarkdown("a.markdown"), true);
+  assert.equal(isMarkdown("md"), false);
+  assert.equal(isMarkdown("a.py"), false);
+  assert.equal(buildRunCommand("/p", "README.md"), null);
 });
