@@ -108,6 +108,8 @@ export function OmniBar({ onClose }: { onClose: () => void }) {
       const i = MODES.findIndex((m) => m.id === mode);
       setMode(MODES[(i + (e.shiftKey ? MODES.length - 1 : 1)) % MODES.length].id);
     } else if (e.key === "Escape") {
+      // Alttaki pencereler Esc'yi window'da dinliyor; oraya ulaşırsa onlar da kapanır
+      e.stopPropagation();
       onClose();
     } else if (e.key === "ArrowDown" && isList) {
       e.preventDefault();
@@ -126,6 +128,7 @@ export function OmniBar({ onClose }: { onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-[110] flex items-start justify-center pt-[14vh] bg-black/50 backdrop-blur-sm" onMouseDown={onClose}>
       <div
+        data-overlay
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={onKeyDown}
         className="w-[600px] max-w-[92vw] rounded-2xl border border-[var(--border-glow)] bg-[var(--surface)] shadow-2xl overflow-hidden"

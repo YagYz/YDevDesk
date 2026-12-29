@@ -35,6 +35,7 @@ import type { TKey } from "../i18n/index.ts";
 import { CONNECTION_TYPES, DEFAULT_SESSIONS_PER_AGENT, clampSessionsPerAgent, hasConnection, newId } from "../lib/settings";
 import { playChime } from "../lib/sound";
 import { notify } from "../lib/notify";
+import { useModalFocus } from "../lib/useModalFocus";
 import type { AppSettings, Connection, ConnectionType, UpdateCheckResult, WindowControlsStyle } from "../types";
 
 export type SettingsTab = "general" | "connections" | "modules" | "themes" | "plugins" | "commands" | "notifications" | "agents" | "knowledge" | "sync" | "update";
@@ -61,6 +62,7 @@ export function SettingsModal({ onClose, initialTab = "connections" }: { onClose
   const { settings, saveSettings } = useData();
   const ws = useWorkspace();
   const tr = useT();
+  const rootRef = useModalFocus<HTMLFormElement>();
   const [draft, setDraft] = useState<AppSettings>(settings);
   const [sessionsText, setSessionsText] = useState(String(settings.sessions_per_agent ?? DEFAULT_SESSIONS_PER_AGENT));
   const [tab, setTab] = useState<SettingsTab>(initialTab);
@@ -156,9 +158,12 @@ export function SettingsModal({ onClose, initialTab = "connections" }: { onClose
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 backdrop-blur-sm"
     >
       <form
+        ref={rootRef}
+        tabIndex={-1}
+        data-overlay
         onSubmit={submit}
         onClick={(e) => e.stopPropagation()}
-        className="w-[920px] max-w-[94vw] h-[640px] max-h-[88vh] rounded-lg border border-[var(--border-glow)] bg-[var(--surface)] shadow-2xl flex flex-col overflow-hidden"
+        className="outline-none w-[920px] max-w-[94vw] h-[640px] max-h-[88vh] rounded-lg border border-[var(--border-glow)] bg-[var(--surface)] shadow-2xl flex flex-col overflow-hidden"
       >
         <div className="flex items-center justify-between px-4 py-2.5 border-b border-[var(--border)] bg-[var(--surface-raised)] shrink-0">
           <div className="flex items-center gap-2 text-sm font-medium text-[var(--txt-main)]">
