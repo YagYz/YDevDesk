@@ -1,3 +1,4 @@
+import { useT } from "../i18n/useT";
 import { useState, type ReactNode } from "react";
 import { AlertCircle } from "lucide-react";
 import { formatError, type ErrorContext } from "../lib/errors";
@@ -85,6 +86,7 @@ export function ErrorBanner({
   className?: string;
 }) {
   const [showDetail, setShowDetail] = useState(false);
+  const t = useT();
   if (!error) return null;
 
   const { message, detail } = formatError(error, context);
@@ -104,7 +106,7 @@ export function ErrorBanner({
             onClick={() => setShowDetail((v) => !v)}
             className="shrink-0 underline opacity-80 hover:opacity-100 cursor-pointer text-[10px]"
           >
-            {showDetail ? "Gizle" : "Detay"}
+            {showDetail ? t("common.hide") : t("common.detail")}
           </button>
         )}
       </div>

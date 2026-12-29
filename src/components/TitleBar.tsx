@@ -1,3 +1,4 @@
+import { presetDesc } from "../i18n/labels";
 import { useEffect, useRef, useState } from "react";
 import { Plus, Search, Settings, SquareTerminal, Zap } from "lucide-react";
 import { useWorkspace } from "../context/WorkspaceContext";
@@ -80,7 +81,7 @@ export function TitleBar({ onSettings }: { onSettings: () => void }) {
                   <MenuItem
                     icon={<SquareTerminal className="w-3.5 h-3.5" />}
                     title={p.title}
-                    description={p.description}
+                    description={presetDesc(t, p)}
                     onClick={() => open(p.title, p.initCmd)}
                   />
                 </div>
@@ -88,8 +89,8 @@ export function TitleBar({ onSettings }: { onSettings: () => void }) {
                   <button
                     type="button"
                     onClick={() => open(`${p.title} (Bypass)`, bypass)}
-                    title="Tam yetkiyle (Bypass) başlat"
-                    aria-label={`${p.title}: tam yetkiyle (Bypass) başlat`}
+                    title={t("common.startBypass")}
+                    aria-label={`${p.title}: ${t("common.startBypass")}`}
                     className="shrink-0 p-1.5 rounded-lg text-[var(--txt-dim)] hover:bg-amber-500/15 hover:text-amber-300 cursor-pointer"
                   >
                     <Zap className="w-3.5 h-3.5" />
@@ -106,11 +107,11 @@ export function TitleBar({ onSettings }: { onSettings: () => void }) {
       <button
         type="button"
         onClick={ws.openOmniBar}
-        title={paletteKeys ? `Komut paleti (${paletteKeys})` : "Komut paleti"}
+        title={paletteKeys ? t("palette.titleKeys", { keys: paletteKeys }) : t("palette.title")}
         className="justify-self-center flex items-center gap-2 px-3 h-7 w-[320px] max-w-[34vw] min-w-[160px] rounded-lg border border-[var(--border)] bg-[var(--bg)]/80 hover:border-[var(--accent)]/50 text-[11px] text-[var(--txt-dim)] hover:text-[var(--txt-main)] transition-colors cursor-pointer"
       >
         <Search className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-        <span className="truncate">Komut çalıştır veya ara…</span>
+        <span className="truncate">{t("palette.box")}</span>
         {paletteKeys && <kbd className="ml-auto px-1.5 py-0.5 rounded bg-[var(--surface-raised)] border border-[var(--border)] text-[10px] font-mono text-[var(--txt-muted)] shrink-0">
           {paletteKeys}
         </kbd>}
@@ -121,11 +122,11 @@ export function TitleBar({ onSettings }: { onSettings: () => void }) {
           type="button"
           onClick={() => ws.openTerminal({ title: "Terminal", kind: "shell" })}
           className={btn}
-          title="Yeni Terminal"
+          title={t("common.newTerminal")}
         >
           <Plus className="w-3.5 h-3.5" />
         </button>
-        <button type="button" onClick={onSettings} className={btn} title="Ayarlar">
+        <button type="button" onClick={onSettings} className={btn} title={t("common.settings")}>
           <Settings className="w-3.5 h-3.5" />
         </button>
         {settings.window_controls === "windows" && <WindowControls variant="windows" />}

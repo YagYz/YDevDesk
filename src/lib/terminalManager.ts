@@ -1,3 +1,4 @@
+import { tActive } from "../i18n/index.ts";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { Terminal } from "@xterm/xterm";
@@ -294,7 +295,7 @@ class TerminalManager {
       }
     });
     const unExit = await listen(`pty-exit-${id}`, () => {
-      if (!entry.disposed) entry.term.write("\r\n\x1b[2m[süreç sonlandı]\x1b[0m\r\n");
+      if (!entry.disposed) entry.term.write(`\r\n\x1b[2m[${tActive("term.exited")}]\x1b[0m\r\n`);
     });
     if (entry.disposed) {
       unData();

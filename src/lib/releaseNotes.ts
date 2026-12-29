@@ -7,6 +7,8 @@ export type ReleaseNote = {
   version: string;
   title: string;
   items: string[];
+  /** İngilizce karşılığı; yoksa Türkçesi gösterilir. */
+  en?: { title: string; items: string[] };
   /** Pencerede "Ayrıntılar" bağlantısı olarak gösterilir. */
   link?: string;
 };
@@ -23,7 +25,21 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       "Sonsuz döngüde çıktı yazan bir program artık uygulamayı şişirip çökertmiyor; Ctrl+C ile durdurulabiliyor.",
       "Editörde Markdown dosyası açıkken Çalıştır tuşu dosyanın önizlemesini gösteriyor.",
       "Ctrl+Tab ile geçilen terminal klavye odağını alıyor; Ctrl+Shift+Tab Linux'ta da çalışıyor.",
+      "İngilizce arayüz genişledi: başlık ve durum çubuğu, modül adları, Ajan Durumu, Oturumlar, Araç Akışı, Dosya Yoğunluğu, Hızlı Eylemler, Git, komut paleti ve açılış pencereleri artık iki dilde. Kalan ekranlar sonraki sürümlerde çevrilecek.",
     ],
+    en: {
+      title: "Customizable shortcuts and terminal zoom",
+      items: [
+        "Added Settings > Shortcuts: app shortcuts can be changed, removed and restored to their defaults. Conflicting keys are flagged.",
+        "Terminal text grows and shrinks with Ctrl + mouse wheel or Ctrl +/-, and Ctrl+0 resets it. The size is stored on this device.",
+        "Menus, Settings and the command palette are now readable with transparent themes and background images; saved theme settings do not change.",
+        "Keys pressed while a window is open no longer reach the terminal behind it; Esc closes only the topmost window.",
+        "A program that prints in an endless loop no longer bloats and crashes the app; you can stop it with Ctrl+C.",
+        "When a Markdown file is open in the editor, the Run button shows a preview of the file.",
+        "A terminal reached with Ctrl+Tab gets keyboard focus; Ctrl+Shift+Tab also works on Linux.",
+        "Wider English interface: the title and status bars, module names, Agent Status, Sessions, Tool Feed, File Activity, Quick Actions, Git, the command palette and the startup windows are now in both languages. The remaining screens will follow in later versions.",
+      ],
+    },
   },
   {
     version: "1.7.2",
@@ -34,6 +50,15 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       "Açık bir AI ajan sekmesi kapatılırken onay isteniyor.",
       "Codex config.toml yeniden biçimlendirilse bile MCP güncelleme penceresi her açılışta tekrar çıkmıyor.",
     ],
+    en: {
+      title: "Panel dragging, session list and MCP update fixes",
+      items: [
+        "Fixed panels jumping back to their starting position while dragging a panel edge.",
+        "Added \"Sessions per agent\" to Settings > General (5-500, default 30). Pinned sessions stay in the list even beyond the limit.",
+        "Closing an open AI agent tab now asks for confirmation.",
+        "The MCP update window no longer reappears at every start when Codex config.toml has been reformatted.",
+      ],
+    },
   },
   {
     version: "1.7.1",
@@ -45,6 +70,16 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       "\"Pencereleri kurtar\" uyarısı temiz kapanıştan sonra artık çıkmıyor; yalnızca gerçekten eksik panel varsa gösteriliyor.",
       "Editör renk geçersiz kılması olan temalarda oluşan \"Illegal theme name\" hatası giderildi.",
     ],
+    en: {
+      title: "Background image, layout and smoothness fixes",
+      items: [
+        "The background image now also shows behind the terminal, editor and Markdown panels; a transparent terminal no longer looks black, and the black strip to the right of the editor is gone.",
+        "Closing a panel no longer changes the size of other modules; the terminal/editor takes the freed space.",
+        "Less stutter when resizing panels: the terminal adapts when dragging ends, and the agent screen is not redrawn on every move.",
+        "The \"recover windows\" warning no longer appears after a clean exit; it is shown only when panels are actually missing.",
+        "Fixed the \"Illegal theme name\" error in themes that override editor colors.",
+      ],
+    },
   },
   {
     version: "1.7.0",
@@ -171,6 +206,11 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     ],
   },
 ];
+
+/** Notun seçili dildeki başlığı ve maddeleri. */
+export function localizedNote(n: ReleaseNote, lang: "tr" | "en"): { title: string; items: string[] } {
+  return lang === "en" && n.en ? n.en : n;
+}
 
 const MAX_SHOWN = 3;
 

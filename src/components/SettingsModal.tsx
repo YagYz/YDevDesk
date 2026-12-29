@@ -1,3 +1,4 @@
+import { moduleDesc, moduleTitle } from "../i18n/labels";
 import { useEffect, useState } from "react";
 import {
   Bell,
@@ -31,7 +32,7 @@ import { UserCommandsSection } from "./UserCommandsSection";
 import { KeybindingsSettings } from "./KeybindingsSettings";
 import { MODULES } from "../panels/registry";
 import { ReleaseNoteSection } from "./ReleaseNotesModal";
-import { RELEASE_NOTES } from "../lib/releaseNotes";
+import { localizedNote, RELEASE_NOTES } from "../lib/releaseNotes";
 import { currentLang, useT } from "../i18n/useT";
 import type { TKey } from "../i18n/index.ts";
 import { CONNECTION_TYPES, DEFAULT_SESSIONS_PER_AGENT, clampSessionsPerAgent, hasConnection, newId } from "../lib/settings";
@@ -42,19 +43,19 @@ import type { AppSettings, Connection, ConnectionType, UpdateCheckResult, Window
 
 export type SettingsTab = "general" | "shortcuts" | "connections" | "modules" | "themes" | "plugins" | "commands" | "notifications" | "agents" | "knowledge" | "sync" | "update";
 
-const TABS: { id: SettingsTab; label: string; labelKey?: TKey; icon: LucideIcon }[] = [
-  { id: "general", label: "Genel", labelKey: "general.title", icon: Globe },
-  { id: "shortcuts", label: "Kısayollar", labelKey: "keys.title", icon: Keyboard },
-  { id: "connections", label: "Bağlantılar", icon: Link2 },
-  { id: "modules", label: "Modüller", icon: LayoutGrid },
-  { id: "themes", label: "Temalar", icon: Palette },
-  { id: "plugins", label: "Eklentiler", icon: Plug },
-  { id: "commands", label: "Komutlar", icon: Terminal },
-  { id: "notifications", label: "Bildirimler", icon: Bell },
-  { id: "agents", label: "Ajanlar", icon: Bot },
-  { id: "knowledge", label: "Bilgi Ağı", icon: Brain },
-  { id: "sync", label: "Senkronizasyon", icon: RefreshCw },
-  { id: "update", label: "Sürüm", icon: Download },
+const TABS: { id: SettingsTab; labelKey: TKey; icon: LucideIcon }[] = [
+  { id: "general", labelKey: "general.title", icon: Globe },
+  { id: "shortcuts", labelKey: "keys.title", icon: Keyboard },
+  { id: "connections", labelKey: "settings.tab.connections", icon: Link2 },
+  { id: "modules", labelKey: "settings.tab.modules", icon: LayoutGrid },
+  { id: "themes", labelKey: "settings.tab.themes", icon: Palette },
+  { id: "plugins", labelKey: "settings.tab.plugins", icon: Plug },
+  { id: "commands", labelKey: "settings.tab.commands", icon: Terminal },
+  { id: "notifications", labelKey: "settings.tab.notifications", icon: Bell },
+  { id: "agents", labelKey: "settings.tab.agents", icon: Bot },
+  { id: "knowledge", labelKey: "settings.tab.knowledge", icon: Brain },
+  { id: "sync", labelKey: "settings.tab.sync", icon: RefreshCw },
+  { id: "update", labelKey: "settings.tab.update", icon: Download },
 ];
 
 const input =
@@ -171,12 +172,12 @@ export function SettingsModal({ onClose, initialTab = "connections" }: { onClose
         <div className="flex items-center justify-between px-4 py-2.5 border-b border-[var(--border)] bg-[var(--surface-raised)] shrink-0">
           <div className="flex items-center gap-2 text-sm font-medium text-[var(--txt-main)]">
             <img src="/logo.png" alt="YDevDesk" className="w-5 h-5 rounded-md object-contain shadow-sm" />
-            <span>Ayarlar</span>
+            <span>{tr("common.settings")}</span>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Kapat"
+            aria-label={tr("common.close")}
             className="p-1 rounded-md text-[var(--txt-muted)] hover:text-[var(--txt-main)] hover:bg-[var(--bg)]/60 cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -200,7 +201,7 @@ export function SettingsModal({ onClose, initialTab = "connections" }: { onClose
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{t.labelKey ? tr(t.labelKey) : t.label}</span>
+                  <span className="truncate">{tr(t.labelKey)}</span>
                 </button>
               );
             })}
@@ -317,8 +318,8 @@ export function SettingsModal({ onClose, initialTab = "connections" }: { onClose
                   <input type="checkbox" checked={enabled} onChange={() => toggleModuleEnabled(m.id)} />
                   <m.icon className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
                   <span className="min-w-0 flex-1">
-                    <span className="block text-xs text-[var(--txt-main)]">{m.title}</span>
-                    <span className="block text-[10px] text-[var(--txt-dim)] truncate">{m.description}</span>
+                    <span className="block text-xs text-[var(--txt-main)]">{moduleTitle(tr, m)}</span>
+                    <span className="block text-[10px] text-[var(--txt-dim)] truncate">{moduleDesc(tr, m)}</span>
                   </span>
                   {m.requires && (
                     <span className={`text-[10px] shrink-0 ${ok ? "text-[var(--ok)]" : "text-[var(--warn)]"}`}>
@@ -550,7 +551,7 @@ export function SettingsModal({ onClose, initialTab = "connections" }: { onClose
                 <details key={n.version} open={i === 0} className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)]/40 group">
                   <summary className="flex items-baseline gap-2 px-3 py-2 cursor-pointer select-none list-none">
                     <span className="font-mono text-[10px] text-[var(--accent)]">v{n.version}</span>
-                    <span className="text-[11px] font-medium text-[var(--txt-main)]">{n.title}</span>
+                    <span className="text-[11px] font-medium text-[var(--txt-main)]">{localizedNote(n, currentLang(settings.language)).title}</span>
                   </summary>
                   <div className="px-3 pb-3 text-xs">
                     <ReleaseNoteSection note={n} showHeader={false} />
@@ -600,10 +601,10 @@ export function SettingsModal({ onClose, initialTab = "connections" }: { onClose
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <button type="button" onClick={onClose} className="px-3 py-1.5 rounded-lg text-xs text-[var(--txt-muted)] hover:bg-[var(--surface-raised)] cursor-pointer">
-              Vazgeç
+              {tr("common.cancel")}
             </button>
             <button disabled={saving} className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent)] text-black disabled:opacity-60 cursor-pointer">
-              {saving ? "Kaydediliyor…" : "Kaydet"}
+              {saving ? tr("common.saving") : tr("common.save")}
             </button>
           </div>
         </div>

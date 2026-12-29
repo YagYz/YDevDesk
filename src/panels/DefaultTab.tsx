@@ -1,3 +1,4 @@
+import { moduleTitle } from "../i18n/labels";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
@@ -5,7 +6,7 @@ import type { IDockviewPanelHeaderProps } from "dockview-react";
 import { Modal } from "../components/Modal";
 import { useT } from "../i18n/useT";
 import type { TerminalParams } from "../types";
-import { TERMINAL_COMPONENT } from "./registry";
+import { MODULE_MAP, TERMINAL_COMPONENT } from "./registry";
 
 /**
  * Varsayılan sekme (dockview'ın kendisiyle aynı görünüm). Fark: açık bir AI ajan terminali
@@ -22,6 +23,10 @@ export default function DefaultTab({ api, params }: IDockviewPanelHeaderProps<Te
     return () => d.dispose();
   }, [api]);
 
+  // Modül adı kayıtlı düzendeki başlıktan değil sözlükten gelir: dil değişince açık sekmeler de değişir.
+  const mod = MODULE_MAP[api.component];
+  const shown = mod ? moduleTitle(t, mod) : title;
+
   const needsConfirm = api.component === TERMINAL_COMPONENT && params?.kind === "agent";
   const attemptClose = () => {
     if (needsConfirm) setAsk(true);
@@ -32,7 +37,7 @@ export default function DefaultTab({ api, params }: IDockviewPanelHeaderProps<Te
 
   return (
     <div className="dv-default-tab" onAuxClick={(e) => e.button === 1 && attemptClose()}>
-      <span className="dv-default-tab-content">{title}</span>
+      <span className="dv-default-tab-content">{shown}</span>
       <div
         className="dv-default-tab-action"
         onPointerDown={(e) => e.preventDefault()}

@@ -1,3 +1,5 @@
+import { agentDesc } from "../i18n/labels";
+import { useT } from "../i18n/useT";
 import { useCallback, useEffect, useState } from "react";
 import {
   Bot,
@@ -17,6 +19,7 @@ import type { AgentCliInfo, AgentEnvironmentStatus } from "../types";
 const LAUNCH_PREF_KEY = "ydevdesk_hide_agent_setup_on_launch";
 
 export function AgentSetupContent({ onClose }: { onClose?: () => void }) {
+  const t = useT();
   const ws = useWorkspace();
   const [env, setEnv] = useState<AgentEnvironmentStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -104,15 +107,15 @@ export function AgentSetupContent({ onClose }: { onClose?: () => void }) {
     setBusyAgent(null);
     await loadEnv();
     if (failed.length > 0) {
-      setGlobalErr(`Kurulamayan ajanlar: ${failed.join(", ")}. Ayrıntılar için çıktıya bakın.`);
+      setGlobalErr(t("setup.failed", { names: failed.join(", ") }));
     } else {
-      setGlobalMsg("Eksik ajanlar kuruldu.");
+      setGlobalMsg(t("setup.allInstalled"));
     }
   };
 
   const handleOpenInstallTerminal = (agent: AgentCliInfo) => {
     ws.openTerminal({
-      title: `${agent.name} Kurulum`,
+      title: t("setup.termTitle", { name: agent.name }),
       initCmd: agent.install_cmd,
       kind: "shell",
     });
@@ -142,16 +145,16 @@ export function AgentSetupContent({ onClose }: { onClose?: () => void }) {
           <span className="flex items-center gap-1.5">
             Node:{" "}
             <span className={env?.node_installed ? "text-[var(--ok)]" : "text-[var(--txt-dim)]"}>
-              {env ? env.node_version || "yok" : loading ? "taranıyor…" : "?"}
+              {env ? env.node_version || t("setup.none") : loading ? t("setup.scanning") : "?"}
             </span>
           </span>
           <span className="flex items-center gap-1.5">
             npm:{" "}
             <span className={env?.npm_installed ? "text-[var(--ok)]" : "text-[var(--txt-dim)]"}>
-              {env ? env.npm_version || "yok" : loading ? "taranıyor…" : "?"}
+              {env ? env.npm_version || t("setup.none") : loading ? t("setup.scanning") : "?"}
             </span>
           </span>
-          <span className="text-[var(--txt-dim)]">(kurulum için gerekmez)</span>
+          <span className="text-[var(--txt-dim)]">{t("setup.notNeeded")}</span>
         </div>
 
         <button
@@ -159,10 +162,10 @@ export function AgentSetupContent({ onClose }: { onClose?: () => void }) {
           disabled={loading || busyAgent !== null}
           onClick={loadEnv}
           className="flex items-center gap-1 text-[var(--txt-dim)] hover:text-[var(--txt-main)] transition-colors"
-          title="Yeniden tara"
+          title={t("setup.rescan")}
         >
           <RefreshCw className={`w-3 h-3 ${loading ? "animate-spin" : ""}`} />
-          <span>tara</span>
+          <span>{t("setup.scan")}</span>
         </button>
       </div>
 
@@ -192,10 +195,10 @@ export function AgentSetupContent({ onClose }: { onClose?: () => void }) {
                           a.is_installed ? "text-[var(--ok)]" : "text-[var(--txt-dim)]"
                         }`}
                       >
-                        {a.is_installed ? "yüklü" : "yüklü değil"}
+                        {a.is_installed ? t("setup.installed") : t("setup.notInstalled")}
                       </span>
                     </div>
-                    <p className="text-[10px] text-[var(--txt-dim)] truncate mt-0.5">{a.description}</p>
+                    <p className="text-[10px] text-[var(--txt-dim)] truncate mt-0.5">{agentDesc(t, a)}</p>
                   </div>
                 </div>
 
@@ -207,10 +210,10 @@ export function AgentSetupContent({ onClose }: { onClose?: () => void }) {
                       <button
                         type="button"
                         onClick={() => handleLaunch(a, false)}
-                        title="Normal başlat"
+                        title={t("setup.startNormal")}
                         className="px-2 py-0.5 rounded text-[11px] font-mono border border-[var(--border)] text-[var(--txt-main)] hover:border-[var(--ok)]/60 hover:text-[var(--ok)] hover:bg-[var(--surface-raised)] transition-colors"
                       >
-                        çalıştır
+                        {t("setup.run")}
                       </button>
 
                       {/* BYPASS */}
@@ -218,7 +221,7 @@ export function AgentSetupContent({ onClose }: { onClose?: () => void }) {
                         <button
                           type="button"
                           onClick={() => handleLaunch(a, true)}
-                          title={`Onaysız tam yetkili bypass modu (${a.bypass_cmd})`}
+                          title={t("setup.bypassTitle", { cmd: a.bypass_cmd })}
                           className="px-2 py-0.5 rounded text-[10px] font-mono border border-[var(--border)] text-[var(--warn)] hover:border-[var(--warn)]/60 hover:bg-[var(--surface-raised)] transition-colors"
                         >
                           bypass
@@ -230,10 +233,10 @@ export function AgentSetupContent({ onClose }: { onClose?: () => void }) {
                         type="button"
                         disabled={isBusy || busyAgent !== null}
                         onClick={() => handleInstall(a.id, true)}
-                        title="Güncelle"
+                        title={t("setup.updateTitle")}
                         className="px-1.5 py-0.5 rounded text-[10px] font-mono border border-[var(--border)] text-[var(--txt-dim)] hover:text-[var(--txt-main)] hover:bg-[var(--surface-raised)] transition-colors disabled:opacity-50"
                       >
-                        {isBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : "güncelle"}
+                        {isBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : t("setup.update")}
                       </button>
                     </div>
                   ) : (
@@ -244,12 +247,12 @@ export function AgentSetupContent({ onClose }: { onClose?: () => void }) {
                         onClick={() => handleInstall(a.id, false)}
                         className="px-2.5 py-0.5 rounded text-[11px] font-mono border border-[var(--border)] text-[var(--accent)] hover:border-[var(--accent)] hover:bg-[var(--surface-raised)] transition-colors disabled:opacity-50"
                       >
-                        {isBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : "kur"}
+                        {isBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : t("setup.install")}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleOpenInstallTerminal(a)}
-                        title="Terminalde aç"
+                        title={t("setup.openTerminal")}
                         className="p-1 rounded border border-[var(--border)] text-[var(--txt-dim)] hover:text-[var(--txt-main)] hover:bg-[var(--surface-raised)] transition-colors"
                       >
                         <SquareTerminal className="w-3 h-3" />
@@ -267,7 +270,7 @@ export function AgentSetupContent({ onClose }: { onClose?: () => void }) {
                     onClick={() => setExpandedLogs((prev) => ({ ...prev, [a.id]: !prev[a.id] }))}
                     className="text-[10px] text-[var(--txt-dim)] hover:text-[var(--txt-muted)]"
                   >
-                    {isExpanded ? "▲ Çıktıyı gizle" : "▼ Çıktıyı göster"}
+                    {isExpanded ? t("setup.hideOutput") : t("setup.showOutput")}
                   </button>
                   {isExpanded && (
                     <pre className="mt-1 p-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-[10px] font-mono text-[var(--txt-muted)] max-h-24 overflow-auto whitespace-pre-wrap select-text">
@@ -293,7 +296,7 @@ export function AgentSetupContent({ onClose }: { onClose?: () => void }) {
             onChange={(e) => toggleDontShow(e.target.checked)}
             className="rounded border-[var(--border)] bg-[var(--bg)] text-[var(--accent)] accent-[var(--accent)]"
           />
-          <span>Açılışta otomatik gösterme</span>
+          <span>{t("setup.dontShow")}</span>
         </label>
 
         <div className="flex items-center gap-2">
@@ -305,7 +308,7 @@ export function AgentSetupContent({ onClose }: { onClose?: () => void }) {
               className="px-2.5 py-1 rounded text-xs font-mono border border-[var(--accent)]/50 text-[var(--accent)] hover:bg-[var(--accent)]/10 disabled:opacity-50 transition-colors"
             >
               {busyAgent !== null ? <Loader2 className="w-3 h-3 animate-spin inline mr-1" /> : <Download className="w-3 h-3 inline mr-1" />}
-              tümünü kur ({missingCount})
+              {t("setup.installAll", { n: missingCount })}
             </button>
           )}
 
@@ -315,7 +318,7 @@ export function AgentSetupContent({ onClose }: { onClose?: () => void }) {
               onClick={onClose}
               className="px-2.5 py-1 rounded text-xs font-mono text-[var(--txt-muted)] hover:text-[var(--txt-main)] hover:bg-[var(--surface-raised)] transition-colors"
             >
-              kapat
+              {t("setup.close")}
             </button>
           )}
         </div>
@@ -325,12 +328,13 @@ export function AgentSetupContent({ onClose }: { onClose?: () => void }) {
 }
 
 export function AgentSetupModal({ onClose }: { onClose: () => void }) {
+  const t = useT();
   return (
     <Modal
       title={
         <div className="flex items-center gap-2">
           <img src="/logo.png" alt="YDevDesk" className="w-5 h-5 rounded-md object-contain shadow" />
-          <span>Ajan Yönetim & Kurulum Merkezi</span>
+          <span>{t("setup.title")}</span>
         </div>
       }
       onClose={onClose}

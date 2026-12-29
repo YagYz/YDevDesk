@@ -1,3 +1,4 @@
+import { setActiveLang } from "../i18n/index.ts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../lib/tauri";
 import { deriveConfig, getProjectRoots, normalizeSettings } from "../lib/settings";
@@ -45,6 +46,8 @@ export function SettingsProvider({
   onSettingsSaved?: (next: AppSettings) => void;
 }) {
   const [settings, setSettings] = useState<AppSettings>(() => normalizeSettings(null, DEFAULT_CONFIG, ""));
+  // Render sırasında: alt bileşenler aynı turda `tActive` ile yeni dili okuyabilsin.
+  setActiveLang(currentLang(settings.language));
   const [configLoaded, setConfigLoaded] = useState(false);
   const [plugins, setPlugins] = useState<InstalledPlugin[]>([]);
   const [themes, setThemes] = useState<ThemeManifest[]>([]);

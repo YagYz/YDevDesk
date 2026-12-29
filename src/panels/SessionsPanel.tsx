@@ -1,3 +1,4 @@
+import { useT } from "../i18n/useT";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bot, Check, Copy, FileText, Folder, Pencil, Pin, Play, Search, Trash2, Users, Zap } from "lucide-react";
 import { useData } from "../context/DataContext";
@@ -53,6 +54,7 @@ function sessionKey(session: ActiveAgentSession): string {
 }
 
 export default function SessionsPanel() {
+  const t = useT();
   const { agent, markdowns, refreshMarkdowns, remoteSnapshots, syncStatus, syncedSessionPrefsVersion, markSectionDirty } = useData();
   const { openTerminal, openMarkdown } = useWorkspace();
   const [filter, setFilter] = useState<AgentFilter>("all");
@@ -192,7 +194,7 @@ export default function SessionsPanel() {
       setRemoteNotice("");
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      setRemoteNotice(msg || "Oturum silinemedi.");
+      setRemoteNotice(msg || t("sessions.deleteFailed"));
       setConfirmDeleteKey(null);
     } finally {
       setDeletingKey((prev) => (prev === key ? null : prev));
@@ -277,31 +279,31 @@ export default function SessionsPanel() {
   };
 
   const tabs: { id: AgentFilter; label: string; count: number }[] = [
-    { id: "all", label: "Tümü", count: counts.all },
+    { id: "all", label: t("common.all"), count: counts.all },
     { id: "agy", label: "AGY", count: counts.agy },
     { id: "claude", label: "Claude", count: counts.claude },
     { id: "codex", label: "Codex", count: counts.codex },
-    { id: "docs", label: "Dokümanlar", count: markdowns.length },
+    { id: "docs", label: t("sessions.docs"), count: markdowns.length },
   ];
 
   return (
     <PanelBody className="space-y-3">
       <div className="space-y-2">
         <div className="flex items-center gap-1 flex-wrap">
-          {tabs.map((t) => {
-            const active = filter === t.id;
+          {tabs.map((tab) => {
+            const active = filter === tab.id;
             return (
               <button
-                key={t.id}
+                key={tab.id}
                 type="button"
-                onClick={() => setFilter(t.id)}
+                onClick={() => setFilter(tab.id)}
                 className={`px-2 py-1 rounded-md text-[11px] font-medium border transition-colors cursor-pointer ${
                   active
                     ? "bg-[var(--accent)]/15 text-[var(--accent)] border-[var(--accent)]/40"
                     : "bg-[var(--surface-raised)] text-[var(--txt-dim)] border-[var(--border)] hover:text-[var(--txt-main)]"
                 }`}
               >
-                {t.label} <span className="font-mono opacity-75">{t.count}</span>
+                {tab.label} <span className="font-mono opacity-75">{tab.count}</span>
               </button>
             );
           })}
@@ -313,7 +315,7 @@ export default function SessionsPanel() {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Oturum, proje veya ID ara..."
+            placeholder={t("sessions.search")}
             className="w-full pl-8 pr-2.5 py-1.5 rounded-md bg-[var(--surface-raised)] border border-[var(--border)] text-xs text-[var(--txt-main)] placeholder:text-[var(--txt-dim)] focus:outline-none focus:border-[var(--accent)]/50"
           />
         </div>
@@ -324,15 +326,15 @@ export default function SessionsPanel() {
       ) : (
       <section>
         <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-[var(--txt-dim)] mb-1.5">
-          <span>Son Oturumlar</span>
+          <span>{t("sessions.recent")}</span>
           <span className="font-mono">{filtered.length}</span>
         </div>
 
         {filtered.length === 0 ? (
           <Empty
             icon={<Bot className="w-5 h-5" />}
-            title="Oturum bulunamadı"
-            hint="AGY (~/.gemini), Claude (~/.claude) veya Codex (~/.codex) oturumları burada listelenir."
+            title={t("sessions.empty")}
+            hint={t("sessions.empty.hint")}
           />
         ) : (
           <ul className="space-y-1.5">
@@ -347,7 +349,7 @@ export default function SessionsPanel() {
               const isCopied = copiedId === fullId;
               const isPinned = Boolean(prefs.pinned[key]);
               const customAlias = prefs.aliases[key];
-              const displayTitle = customAlias || s.title || `${meta.label} Oturumu`;
+              const displayTitle = customAlias || s.title || t("sessions.untitled", { agent: meta.label });
               const isEditing = editingKey === key;
               const sessionDocs = mdBySession.get(fullId) ?? [];
 
@@ -366,7 +368,7 @@ export default function SessionsPanel() {
                         launchSession(s, false);
                       }
                     }}
-                    title={`Tıkla ve başlat: ${buildResumeCommand(s, false)}`}
+                    title={t("sessions.launch", { cmd: buildResumeCommand(s, false) })}
                     className={`group rounded-md px-2.5 py-2 bg-[var(--surface-raised)] border transition-colors cursor-pointer ${
                       isPinned
                         ? "border-[var(--accent)]/40 hover:border-[var(--accent)]/70"
@@ -374,7 +376,7 @@ export default function SessionsPanel() {
                     } hover:bg-[var(--surface-hover,var(--surface-raised))]`}
                   >
                     <div className="flex items-center gap-1.5">
-                      <span title={s.is_working ? "çalışıyor" : s.is_active ? "aktif (boşta)" : "pasif"} className="inline-flex">
+                      <span title={s.is_working ? t("agent.working") : s.is_active ? t("sessions.activeIdle") : t("sessions.passive")} className="inline-flex">
                         <Dot tone={s.is_working ? "ok" : s.is_active ? "warn" : "idle"} />
                       </span>
                       <span
@@ -385,7 +387,7 @@ export default function SessionsPanel() {
                       <span className="font-mono text-[11px] text-[var(--txt-dim)]">{s.session_id}</span>
                       {isPinned && <Pin className="w-2.5 h-2.5 text-[var(--accent)] shrink-0" />}
                       <span className="ml-auto text-[10px] text-[var(--txt-dim)] font-mono shrink-0">
-                        {formatAgo(s.updated_ago_secs)}
+                        {formatAgo(s.updated_ago_secs, t)}
                       </span>
                     </div>
 
@@ -415,7 +417,7 @@ export default function SessionsPanel() {
                             setEditingKey(null);
                           }
                         }}
-                        placeholder={s.title || `${meta.label} Oturumu`}
+                        placeholder={s.title || t("sessions.untitled", { agent: meta.label })}
                         className="mt-1 w-full px-1.5 py-0.5 rounded bg-[var(--surface)] border border-[var(--accent)]/60 text-xs text-[var(--txt-main)] font-medium focus:outline-none"
                       />
                     ) : (
@@ -455,7 +457,7 @@ export default function SessionsPanel() {
                               const doc = sessionDocs[0];
                               openMarkdown({ path: doc.path, title: doc.name, agent: doc.agent });
                             }}
-                            title={`Markdown aç: ${sessionDocs[0].name}`}
+                            title={t("sessions.openMd", { name: sessionDocs[0].name })}
                             className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[var(--accent)]/10 text-[var(--accent)] hover:bg-[var(--accent)]/20 text-[10px] font-mono cursor-pointer"
                           >
                             <FileText className="w-3 h-3" />
@@ -465,7 +467,7 @@ export default function SessionsPanel() {
                         <button
                           type="button"
                           onClick={(e) => togglePin(e, key)}
-                          title={isPinned ? "Sabitlemeyi kaldır" : "Üste sabitle"}
+                          title={isPinned ? t("sessions.unpin") : t("sessions.pin")}
                           className={`p-1 rounded hover:bg-[var(--surface)] cursor-pointer ${
                             isPinned ? "text-[var(--accent)]" : "text-[var(--txt-dim)] hover:text-[var(--txt-main)]"
                           }`}
@@ -478,7 +480,7 @@ export default function SessionsPanel() {
                             e.stopPropagation();
                             startRename(key, customAlias || s.title || "");
                           }}
-                          title="Yeniden adlandır"
+                          title={t("sessions.rename")}
                           className="p-1 rounded hover:bg-[var(--surface)] text-[var(--txt-dim)] hover:text-[var(--txt-main)] cursor-pointer"
                         >
                           <Pencil className="w-3 h-3" />
@@ -486,7 +488,7 @@ export default function SessionsPanel() {
                         <button
                           type="button"
                           onClick={(e) => copySessionId(e, s)}
-                          title={`Tam ID kopyala: ${fullId}`}
+                          title={t("sessions.copyId", { id: fullId })}
                           className="p-1 rounded hover:bg-[var(--surface)] text-[var(--txt-dim)] hover:text-[var(--txt-main)] cursor-pointer"
                         >
                           {isCopied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
@@ -497,7 +499,7 @@ export default function SessionsPanel() {
                             e.stopPropagation();
                             launchSession(s, true);
                           }}
-                          title="Tam yetkiyle (Bypass) başlat"
+                          title={t("common.startBypass")}
                           className="p-1 rounded hover:bg-amber-500/15 text-[var(--txt-dim)] hover:text-amber-300 cursor-pointer"
                         >
                           <Zap className="w-3 h-3" />
@@ -507,23 +509,23 @@ export default function SessionsPanel() {
                             type="button"
                             disabled={deletingKey === key}
                             onClick={(e) => void confirmDelete(e, s, key)}
-                            title="Silmeyi onayla"
+                            title={t("sessions.confirmDelete")}
                             className="px-1.5 py-0.5 rounded bg-red-500/20 border border-red-500/40 text-red-300 hover:bg-red-500/30 text-[10px] font-semibold cursor-pointer disabled:opacity-50"
                           >
-                            {deletingKey === key ? "..." : "Sil?"}
+                            {deletingKey === key ? "..." : t("sessions.deleteAsk")}
                           </button>
                         ) : (
                           <button
                             type="button"
                             onClick={(e) => requestDelete(e, key)}
-                            title="Oturumu sil"
+                            title={t("sessions.delete")}
                             className="p-1 rounded hover:bg-red-500/15 text-[var(--txt-dim)] hover:text-red-400 cursor-pointer"
                           >
                             <Trash2 className="w-3 h-3" />
                           </button>
                         )}
                         <span
-                          title="Oturumu başlat"
+                          title={t("sessions.start")}
                           className="p-1 rounded text-[var(--accent)]"
                         >
                           <Play className="w-3 h-3" />
@@ -550,7 +552,7 @@ export default function SessionsPanel() {
       {agent.subagents.length > 0 && (
         <section>
           <div className="text-[10px] uppercase tracking-wider text-[var(--txt-dim)] mb-1.5 flex items-center gap-1">
-            <Users className="w-3 h-3" /> Alt ajanlar
+            <Users className="w-3 h-3" /> {t("sessions.subagents")}
           </div>
           <ul className="space-y-1">
             {agent.subagents.map((s, i) => (

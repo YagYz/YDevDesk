@@ -1,3 +1,5 @@
+import { moduleTitle } from "../i18n/labels";
+import { useT } from "../i18n/useT";
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api } from "../lib/tauri";
@@ -39,6 +41,7 @@ const NATIVE_COMMANDS: Record<NativeRole, string> = {
  * bağlanır; `file.*` komutları editör tarafından `registry.register` ile eklenir.
  */
 export function MenuProvider({ children }: { children: ReactNode }) {
+  const t = useT();
   const ws = useWorkspace();
   const { settings } = useSettings();
   const registry = useMemo(() => new CommandRegistry(), []);
@@ -54,14 +57,14 @@ export function MenuProvider({ children }: { children: ReactNode }) {
         isMac,
         modules: MODULES.filter((m) => !settings.disabled_modules.includes(m.id) && hasConnection(settings, m.requires)).map((m) => ({
           id: m.id,
-          title: m.title,
+          title: moduleTitle(t, m),
           open: ws.isModuleOpen(m.id),
         })),
         presets: settings.terminal_presets.map((p) => ({ id: p.id, title: p.title, bypass: bypassCommand(p.initCmd) !== null })),
         workspaces: ws.workspaces.map((w) => ({ id: w.id, name: w.name })),
         recentFolders,
       }), settings.keybindings ?? {}, isMac),
-    [settings, ws, recentFolders],
+    [settings, ws, recentFolders, t],
   );
 
   // Komutlar her güncellemede en yeni bağlama göre yeniden kaydedilir.

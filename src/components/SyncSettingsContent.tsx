@@ -1,3 +1,4 @@
+import { useLang, useT } from "../i18n/useT";
 import { useEffect, useState } from "react";
 import { Cloud, Copy, Eye, EyeOff, ExternalLink, KeyRound, Loader2, RefreshCw } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -16,6 +17,8 @@ export function shouldShowSyncSetupOnLaunch(): boolean {
 }
 
 export function SyncSettingsContent() {
+  const lang = useLang();
+  const t = useT();
   const {
     syncStatus,
     syncPrefs,
@@ -161,15 +164,15 @@ export function SyncSettingsContent() {
           <div className="flex items-center gap-2 min-w-0">
             <Cloud className="w-4 h-4 text-[var(--accent)] shrink-0" />
             <div className="min-w-0">
-              <div className="font-medium text-[var(--txt-main)]">GitHub Gist Canlı Senkronizasyon</div>
+              <div className="font-medium text-[var(--txt-main)]">{t("sync.title")}</div>
               <div className="text-[11px] text-[var(--txt-dim)]">
-                Ayarlar, çalışma alanları, oturum tercihleri ve birleşik token analitiği.{" "}
+                {t("sync.desc")}{" "}
                 <button
                   type="button"
                   onClick={() => openUrl(SYNC_DOCS_URL).catch(() => {})}
                   className="text-[var(--accent)] hover:underline inline-flex items-center gap-0.5 cursor-pointer"
                 >
-                  Nasıl çalışır?
+                  {t("sync.how")}
                   <ExternalLink className="w-2.5 h-2.5" />
                 </button>
               </div>
@@ -192,12 +195,12 @@ export function SyncSettingsContent() {
                 className="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-black font-medium hover:opacity-90 disabled:opacity-60 inline-flex items-center gap-1.5 cursor-pointer"
               >
                 {authBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Cloud className="w-3.5 h-3.5" />}
-                GitHub ile Bağlan
+                {t("sync.connect")}
               </button>
             ) : (
               <div className="rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 space-y-2">
                 <div className="text-[11px] text-[var(--txt-muted)]">
-                  Tarayıcıda açılan GitHub sayfasına doğrulama kodunu gir:
+                  {t("sync.enterCode")}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <code className="px-2.5 py-1 rounded-md bg-[var(--surface-raised)] border border-[var(--border)] font-mono text-sm font-bold tracking-widest text-[var(--accent)] select-all">
@@ -213,7 +216,7 @@ export function SyncSettingsContent() {
                     className="px-2 py-1 rounded-md border border-[var(--border)] text-[11px] text-[var(--txt-muted)] hover:text-[var(--txt-main)] hover:bg-[var(--surface-raised)] inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Copy className="w-3 h-3" />
-                    {copiedCode ? "Kopyalandı" : "Kopyala"}
+                    {copiedCode ? t("common.copied") : t("common.copy")}
                   </button>
                   <button
                     type="button"
@@ -221,13 +224,13 @@ export function SyncSettingsContent() {
                     className="px-2 py-1 rounded-md border border-[var(--border)] text-[11px] text-[var(--accent)] hover:bg-[var(--surface-raised)] inline-flex items-center gap-1 cursor-pointer"
                   >
                     <ExternalLink className="w-3 h-3" />
-                    Sayfayı Aç
+                    {t("sync.openPage")}
                   </button>
                 </div>
                 <div className="flex items-center justify-between text-[10px] text-[var(--txt-dim)] pt-0.5">
                   <span className="inline-flex items-center gap-1.5">
                     <Loader2 className="w-3 h-3 animate-spin" />
-                    GitHub onayı bekleniyor…
+                    {t("sync.waiting")}
                   </span>
                   <button
                     type="button"
@@ -237,7 +240,7 @@ export function SyncSettingsContent() {
                     }}
                     className="text-[var(--err)] hover:underline cursor-pointer"
                   >
-                    İptal
+                    {t("sync.cancel")}
                   </button>
                 </div>
               </div>
@@ -247,12 +250,12 @@ export function SyncSettingsContent() {
           <div className="space-y-2.5 pt-1 border-t border-[var(--border)]">
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--txt-muted)]">
               <span>
-                Bu cihaz: <span className="text-[var(--txt-main)] font-mono">{syncStatus.device_name}</span>
+                {t("sync.device")} <span className="text-[var(--txt-main)] font-mono">{syncStatus.device_name}</span>
               </span>
               <span className="font-mono text-[10px] text-[var(--txt-dim)]">
                 {lastSyncedAt
-                  ? `Son sync: ${new Date(lastSyncedAt).toLocaleTimeString("tr-TR")}`
-                  : "Henüz senkronize edilmedi"}
+                  ? t("sync.last", { time: new Date(lastSyncedAt).toLocaleTimeString(lang === "tr" ? "tr-TR" : "en-GB") })
+                  : t("sync.never")}
               </span>
             </div>
 
@@ -263,17 +266,17 @@ export function SyncSettingsContent() {
                 onChange={(e) => updateSyncPrefs({ ...syncPrefs, sync_layout: e.target.checked })}
                 className="accent-[var(--accent)]"
               />
-              <span>Panel düzenini (Layout) cihazlar arası senkronize et</span>
+              <span>{t("sync.layout")}</span>
             </label>
 
             {needsSyncKey && (
               <div className="rounded-lg border border-[var(--warn)]/40 bg-[var(--bg)] p-2.5 space-y-2">
                 <div className="flex items-center gap-1.5 text-[11px] text-[var(--warn)] font-medium">
                   <KeyRound className="w-3.5 h-3.5" />
-                  <span>Şifreli Sync Anahtarı Gerekli</span>
+                  <span>{t("sync.needKey")}</span>
                 </div>
                 <p className="text-[10px] text-[var(--txt-dim)]">
-                  GitHub'daki veriler uçtan uca şifreli. İlk cihazındaki <code>YDEV-...</code> anahtarını gir:
+                  {t("sync.keyHint.a")} <code>YDEV-...</code> {t("sync.keyHint.b")}
                 </p>
                 <div className="flex gap-1.5">
                   <input
@@ -295,7 +298,7 @@ export function SyncSettingsContent() {
                     onClick={() => void handleUnlockWithKey()}
                     className="px-2.5 py-1 rounded-md bg-[var(--accent)] text-black text-[11px] font-medium disabled:opacity-50 cursor-pointer"
                   >
-                    {keyBusy ? "Çözülüyor…" : "Çöz"}
+                    {keyBusy ? t("sync.unlocking") : t("sync.unlock")}
                   </button>
                 </div>
               </div>
@@ -304,7 +307,7 @@ export function SyncSettingsContent() {
             {syncStatus.has_sync_key && !needsSyncKey && (
               <div className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-[10px] text-[var(--txt-dim)]">Uçtan Uca Şifreleme Anahtarı (2. cihaz için)</div>
+                  <div className="text-[10px] text-[var(--txt-dim)]">{t("sync.e2eKey")}</div>
                   <div className="font-mono text-[11px] text-[var(--txt-main)] truncate select-all">
                     {revealedKey ?? "YDEV-••••-••••-••••-••••"}
                   </div>
@@ -313,7 +316,7 @@ export function SyncSettingsContent() {
                   <button
                     type="button"
                     onClick={() => void handleToggleRevealKey()}
-                    title={revealedKey ? "Gizle" : "Göster"}
+                    title={revealedKey ? t("common.hide") : t("common.show")}
                     className="p-1.5 rounded-md border border-[var(--border)] text-[var(--txt-muted)] hover:text-[var(--txt-main)] cursor-pointer"
                   >
                     {revealedKey ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
@@ -324,15 +327,15 @@ export function SyncSettingsContent() {
                     className="px-2 py-1 rounded-md border border-[var(--border)] text-[10px] text-[var(--txt-muted)] hover:text-[var(--txt-main)] inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Copy className="w-3 h-3" />
-                    {copiedSyncKey ? "Kopyalandı" : "Kopyala"}
+                    {copiedSyncKey ? t("common.copied") : t("common.copy")}
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleRotateSyncKey()}
-                    title="Yeni şifreleme anahtarı üret ve Gist'i güncelle"
+                    title={t("sync.rotateTitle")}
                     className="px-2 py-1 rounded-md border border-[var(--border)] text-[10px] text-[var(--txt-muted)] hover:text-[var(--txt-main)] cursor-pointer"
                   >
-                    Yenile
+                    {t("sync.rotate")}
                   </button>
                 </div>
               </div>
@@ -346,14 +349,14 @@ export function SyncSettingsContent() {
                 className="px-2.5 py-1 rounded-lg border border-[var(--border)] text-[11px] text-[var(--txt-main)] hover:bg-[var(--surface-raised)] disabled:opacity-60 inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className={`w-3 h-3 ${syncing ? "animate-spin" : ""}`} />
-                {syncing ? "Senkronize ediliyor…" : "Şimdi Senkronize Et"}
+                {syncing ? t("sync.syncing") : t("sync.now")}
               </button>
               <button
                 type="button"
                 onClick={handleDisconnectGitHub}
                 className="ml-auto px-2.5 py-1 rounded-lg border border-[var(--border)] text-[11px] text-[var(--err)] hover:bg-[var(--err)]/10 cursor-pointer"
               >
-                Bağlantıyı Kes
+                {t("sync.disconnect")}
               </button>
             </div>
           </div>
@@ -363,13 +366,13 @@ export function SyncSettingsContent() {
       <ErrorBanner error={authError || syncError} context="update" />
 
       <p className="text-[10px] text-[var(--txt-dim)]">
-        Gizlilik: Yerel proje yolları (<code>projects-root</code>) ve API anahtarları senkronize edilmez.{" "}
+        {t("sync.privacy.a")}<code>projects-root</code>{t("sync.privacy.b")}{" "}
         <button
           type="button"
           onClick={() => openUrl(SYNC_DOCS_URL).catch(() => {})}
           className="text-[var(--accent)] hover:underline cursor-pointer"
         >
-          Senkronizasyon detaylarını incele
+          {t("sync.more")}
         </button>
       </p>
     </div>
@@ -377,6 +380,7 @@ export function SyncSettingsContent() {
 }
 
 export function SyncSetupModal({ onClose }: { onClose: () => void }) {
+  const t = useT();
   const { syncStatus } = useData();
   const [dontShowAgain, setDontShowAgain] = useState(
     () => localStorage.getItem(HIDE_SYNC_LAUNCH_KEY) === "true",
@@ -394,10 +398,10 @@ export function SyncSetupModal({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Modal title="Çoklu Cihaz Senkronizasyonu" onClose={onClose} width={520}>
+    <Modal title={t("sync.setupTitle")} onClose={onClose} width={520}>
       <div className="space-y-3">
         <p className="text-xs text-[var(--txt-muted)]">
-          Ayarlarını, çalışma alanlarını ve token analitiğini tüm cihazlarında canlı tutmak için GitHub hesabını bağlayabilirsin.
+          {t("sync.setupBody")}
         </p>
         <SyncSettingsContent />
         <div className="flex items-center justify-between pt-2 border-t border-[var(--border)]">
@@ -408,14 +412,14 @@ export function SyncSetupModal({ onClose }: { onClose: () => void }) {
               onChange={(e) => toggleDontShow(e.target.checked)}
               className="accent-[var(--accent)]"
             />
-            <span>Açılışta tekrar gösterme</span>
+            <span>{t("sync.dontShow")}</span>
           </label>
           <button
             type="button"
             onClick={onClose}
             className="px-3 py-1.5 rounded-lg text-xs text-[var(--txt-muted)] hover:bg-[var(--surface-raised)] cursor-pointer"
           >
-            {syncStatus?.connected ? "Tamam" : "Sonra"}
+            {syncStatus?.connected ? t("common.ok") : t("common.later")}
           </button>
         </div>
       </div>

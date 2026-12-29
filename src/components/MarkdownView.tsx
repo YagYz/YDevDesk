@@ -1,3 +1,4 @@
+import { useT } from "../i18n/useT";
 import { Fragment, useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
 
@@ -65,6 +66,7 @@ function renderInline(text: string): ReactNode[] {
 }
 
 function CodeBlock({ lang, code }: { lang: string; code: string }) {
+  const t = useT();
   const [copied, setCopied] = useState(false);
   return (
     <div className="my-3 rounded-lg border border-[var(--border)] bg-[#06090e] overflow-hidden">
@@ -80,7 +82,7 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
           className="inline-flex items-center gap-1 hover:text-[var(--txt-main)] cursor-pointer"
         >
           {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-          {copied ? "Kopyalandı" : "Kopyala"}
+          {copied ? t("common.copied") : t("common.copy")}
         </button>
       </div>
       <pre className="p-3 overflow-x-auto text-xs font-mono leading-relaxed text-[var(--txt-main)] select-text">

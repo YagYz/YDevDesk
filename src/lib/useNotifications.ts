@@ -1,3 +1,4 @@
+import { tActive } from "../i18n/index.ts";
 import { useEffect, useRef } from "react";
 import { notify } from "./notify";
 import { playChime } from "./sound";
@@ -58,19 +59,19 @@ export function useNotifications(s: Snapshot, cfg: NotificationSettings, ready: 
           doneTimer.current = null;
           const c = cfgRef.current;
           if (!c.enabled || !c.agent_done) return;
-          notify("Ajan bitti", `${lastWorkingLabel.current} görevini tamamladı.`);
+          notify(tActive("notify.done"), tActive("notify.done.body", { name: lastWorkingLabel.current }));
           if (c.sound_enabled) playChime("done");
         }, DONE_DEBOUNCE_MS);
       }
       if (cfg.quota_low && !p.quotaLow && quotaLow) {
-        notify("Kota azaldı", `Kalan kota %${Math.round(quota)}.`);
+        notify(tActive("notify.quota"), tActive("notify.quota.body", { n: Math.round(quota) }));
         if (cfg.sound_enabled) playChime(cfg.sound_preset ?? "notify2");
       }
       const hubTriggered = !p.hubDown && hubDown;
       const netTriggered = !p.netDown && netDown;
       if (cfg.service_down && (hubTriggered || netTriggered)) {
-        if (hubTriggered) notify("YDevHub koptu", "Servise ulaşılamıyor.");
-        if (netTriggered) notify("YNetMon koptu", "Servise ulaşılamıyor.");
+        if (hubTriggered) notify(tActive("notify.hubDown"), tActive("notify.down.body"));
+        if (netTriggered) notify(tActive("notify.netDown"), tActive("notify.down.body"));
         if (cfg.sound_enabled) playChime("warn");
       }
     }

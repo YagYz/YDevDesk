@@ -1,3 +1,5 @@
+import { tActive } from "./i18n/index.ts";
+import { useT } from "./i18n/useT";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DockviewReact, type DockviewApi, type DockviewReadyEvent, type IDockviewHeaderActionsProps, type IWatermarkPanelProps } from "dockview-react";
 import { Maximize2, Minimize2, Plus } from "lucide-react";
@@ -48,6 +50,7 @@ import { useEditorBridge } from "./lib/editor/useEditorBridge";
 const DOCK_TAB_COMPONENTS = { editor: EditorTab };
 
 function HeaderActions({ containerApi, group, panels }: IDockviewHeaderActionsProps) {
+  const t = useT();
   const [maximized, setMaximized] = useState(false);
   const hasTerm = panels.some((p) => p.api.component === TERMINAL_COMPONENT);
   const btn = "p-1 rounded-md text-[var(--txt-muted)] hover:text-[var(--accent)] hover:bg-[var(--surface-raised)]";
@@ -67,7 +70,7 @@ function HeaderActions({ containerApi, group, panels }: IDockviewHeaderActionsPr
       {hasTerm && (
         <button
           className={btn}
-          title="Bu gruba yeni terminal ekle"
+          title={t("ws.addTerminal")}
           onClick={() => {
             const id = newTerminalId();
             containerApi.addPanel({ id, component: TERMINAL_COMPONENT, title: "Terminal", params: { kind: "shell" }, renderer: "always", position: { referenceGroup: group.id } });
@@ -76,7 +79,7 @@ function HeaderActions({ containerApi, group, panels }: IDockviewHeaderActionsPr
           <Plus className="w-3.5 h-3.5" />
         </button>
       )}
-      <button className={btn} title={maximized ? "Küçült" : "Tam ekran yap"} onClick={toggleMax}>
+      <button className={btn} title={maximized ? t("ws.restore") : t("ws.maximize")} onClick={toggleMax}>
         {maximized ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
       </button>
     </div>
@@ -84,6 +87,7 @@ function HeaderActions({ containerApi, group, panels }: IDockviewHeaderActionsPr
 }
 
 function Watermark({ containerApi }: IWatermarkPanelProps) {
+  const t = useT();
   return (
     <div className="h-full w-full flex flex-col items-center justify-center gap-3 text-[var(--txt-dim)]">
       <img
@@ -91,20 +95,21 @@ function Watermark({ containerApi }: IWatermarkPanelProps) {
         alt="YDevDesk"
         className="w-20 h-20 rounded-2xl object-contain shadow-2xl border border-[var(--border-glow)] opacity-90 hover:opacity-100 transition-opacity"
       />
-      <div className="text-xs font-medium text-[var(--txt-muted)]">Açık panel yok</div>
+      <div className="text-xs font-medium text-[var(--txt-muted)]">{t("ws.empty")}</div>
       <button
         className="px-3.5 py-1.5 rounded-lg text-xs bg-[var(--accent)] text-black font-semibold hover:brightness-110 transition-all shadow"
         onClick={() =>
           containerApi.addPanel({ id: newTerminalId(), component: TERMINAL_COMPONENT, title: "Terminal", params: { kind: "shell" }, renderer: "always" })
         }
       >
-        Yeni Terminal
+        {t("common.newTerminal")}
       </button>
     </div>
   );
 }
 
 export default function Workspace() {
+  const t = useT();
   const { markSectionDirty, syncStatus, markdowns, settings } = useData();
   const apiRef = useRef<DockviewApi | null>(null);
   const lastTerminalRef = useRef<string | null>(null);
@@ -279,7 +284,7 @@ export default function Workspace() {
     if (id && api.getPanel(id)) {
       api.getPanel(id)?.api.setActive();
     } else {
-      id = createTerminal({ title: "Çalıştır", kind: "shell" }) ?? null;
+      id = createTerminal({ title: tActive("ws.runTab"), kind: "shell" }) ?? null;
       runTerminalRef.current = id;
     }
     if (id) terminalManager.queueCommand(id, cmd);
@@ -537,7 +542,7 @@ export default function Workspace() {
         {crashBanner && (
           <div className="flex items-center justify-between gap-3 px-3 py-1.5 bg-amber-500/10 border-b border-amber-500/30 text-xs text-amber-200">
             <span>
-              Önceki oturum beklenmedik şekilde kapandı ({crashBanner.panels.length} panel geri yüklenemedi).
+              {t("ws.crash", { n: crashBanner.panels.length })}
             </span>
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -562,14 +567,14 @@ export default function Workspace() {
                 }}
                 className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-100 hover:bg-amber-500/30 cursor-pointer"
               >
-                Eksik Panelleri Kurtar
+                {t("ws.recover")}
               </button>
               <button
                 type="button"
                 onClick={() => setCrashBanner(null)}
                 className="px-2 py-0.5 rounded text-[var(--txt-dim)] hover:text-[var(--txt-main)] cursor-pointer"
               >
-                Kapat
+                {t("common.close")}
               </button>
             </div>
           </div>

@@ -1,14 +1,16 @@
+import { useT } from "../i18n/useT";
 import { Flame } from "lucide-react";
 import { useAgent } from "../context/AgentContext";
 import { Empty, PanelBody } from "../components/ui";
 
 export default function FileHeatPanel() {
+  const t = useT();
   const { agent } = useAgent();
   const max = Math.max(1, ...agent.file_heat.map((f) => f.count));
   return (
     <PanelBody>
       {agent.file_heat.length === 0 ? (
-        <Empty icon={<Flame className="w-5 h-5" />} title="Dosya yoğunluğu boş" hint="Ajan dosya okuyup yazdıkça en çok dokunulanlar listelenir." />
+        <Empty icon={<Flame className="w-5 h-5" />} title={t("heat.empty")} hint={t("heat.empty.hint")} />
       ) : (
         <ul className="space-y-2">
           {agent.file_heat.map((f) => (

@@ -1,3 +1,5 @@
+import type { TKey } from "../i18n/index.ts";
+import { useT } from "../i18n/useT";
 import { useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 import { api } from "../lib/tauri";
@@ -6,10 +8,11 @@ import type { AgentApplyResult, AgentPreview } from "../types";
 
 const AGENT_NAMES: Record<string, string> = { claude: "Claude Code", codex: "Codex", agy: "Antigravity" };
 
-const ACTION: Record<string, string> = { add: "eklenecek", update: "güncellenecek" };
+const ACTION: Record<string, TKey> = { add: "mcp.add", update: "mcp.update" };
 
 /** Açılışta: kurulu ajanlarda YDevDesk MCP kaydı / kural bloğu eksik ya da eskiyse kullanıcıya sorar ve günceller. */
 export function McpUpdateModal({ drift, onClose }: { drift: AgentPreview[]; onClose: () => void }) {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<AgentApplyResult[] | null>(null);
   const [error, setError] = useState("");
@@ -29,11 +32,10 @@ export function McpUpdateModal({ drift, onClose }: { drift: AgentPreview[]; onCl
   const allOk = results?.every((r) => r.ok) ?? false;
 
   return (
-    <Modal title="Ajan entegrasyonu güncellemesi" onClose={busy ? () => {} : onClose} width={500}>
+    <Modal title={t("mcp.title")} onClose={busy ? () => {} : onClose} width={500}>
       <div className="space-y-3 text-xs">
         <p className="text-[var(--txt-muted)]">
-          YDevDesk'in ajanlarla tam çalışması (iş devri, bilgi ağı) için aşağıdaki ajanlarda YDevDesk MCP kaydının
-          güncellenmesi gerekiyor. Yalnızca YDevDesk'e ait işaretli kayıtlar değişir; diğer ayarlarınıza dokunulmaz.
+          {t("mcp.body")}
         </p>
 
         <div className="space-y-1.5">
@@ -45,18 +47,18 @@ export function McpUpdateModal({ drift, onClose }: { drift: AgentPreview[]; onCl
                   <span className="font-medium text-[var(--txt-main)]">{AGENT_NAMES[d.id] ?? d.id}</span>
                   {r && (
                     <span className={`text-[10px] font-mono ${r.ok ? "text-[var(--ok)]" : "text-[var(--err)]"}`}>
-                      {r.ok ? "güncellendi" : "hata"}
+                      {r.ok ? t("mcp.updated") : t("mcp.error")}
                     </span>
                   )}
                 </div>
                 {ACTION[d.mcp_action] && (
                   <div className="text-[10px] font-mono text-[var(--txt-dim)] truncate" title={d.mcp_target}>
-                    MCP {ACTION[d.mcp_action]}: {d.mcp_target}
+                    MCP {t(ACTION[d.mcp_action])}: {d.mcp_target}
                   </div>
                 )}
                 {ACTION[d.rules_action] && (
                   <div className="text-[10px] font-mono text-[var(--txt-dim)] truncate" title={d.rules_path}>
-                    Kurallar {ACTION[d.rules_action]}: {d.rules_path}
+                    {t("mcp.rules")} {t(ACTION[d.rules_action])}: {d.rules_path}
                   </div>
                 )}
                 {r && !r.ok && <div className="text-[10px] text-[var(--err)] whitespace-pre-wrap">{r.message}</div>}
@@ -68,7 +70,7 @@ export function McpUpdateModal({ drift, onClose }: { drift: AgentPreview[]; onCl
         {error && <div className="text-[11px] text-[var(--err)] font-mono">{error}</div>}
         {allOk && (
           <div className="text-[11px] text-[var(--ok)]">
-            Tamam. Açık ajan oturumlarının yeni kaydı görmesi için onları yeniden başlatın.
+            {t("mcp.done")}
           </div>
         )}
 
@@ -79,7 +81,7 @@ export function McpUpdateModal({ drift, onClose }: { drift: AgentPreview[]; onCl
               onClick={onClose}
               className="px-2.5 py-1 rounded text-xs font-mono border border-[var(--border)] text-[var(--txt-main)] hover:bg-[var(--surface-raised)]"
             >
-              kapat
+              {t("setup.close")}
             </button>
           ) : (
             <>
@@ -89,7 +91,7 @@ export function McpUpdateModal({ drift, onClose }: { drift: AgentPreview[]; onCl
                 onClick={onClose}
                 className="px-2.5 py-1 rounded text-xs font-mono text-[var(--txt-muted)] hover:text-[var(--txt-main)] hover:bg-[var(--surface-raised)] disabled:opacity-50"
               >
-                şimdi değil
+                {t("mcp.notNow")}
               </button>
               <button
                 type="button"
@@ -98,7 +100,7 @@ export function McpUpdateModal({ drift, onClose }: { drift: AgentPreview[]; onCl
                 className="px-2.5 py-1 rounded text-xs font-mono border border-[var(--accent)]/50 text-[var(--accent)] hover:bg-[var(--accent)]/10 disabled:opacity-50"
               >
                 {busy ? <Loader2 className="w-3 h-3 animate-spin inline mr-1" /> : <RefreshCw className="w-3 h-3 inline mr-1" />}
-                güncelle
+                {t("setup.update")}
               </button>
             </>
           )}
