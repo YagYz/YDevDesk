@@ -13,6 +13,17 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "1.7.3",
+    title: "Değiştirilebilir kısayollar ve terminal yakınlaştırma",
+    items: [
+      "Ayarlar > Kısayollar eklendi: uygulama kısayolları değiştirilebilir, kaldırılabilir ve varsayılana döndürülebilir. Çakışan tuşlar uyarılır.",
+      "Terminal yazısı Ctrl + fare tekerleği veya Ctrl +/- ile büyüyüp küçülüyor, Ctrl+0 sıfırlıyor. Boyut bu cihazda saklanır.",
+      "Saydam temalarda ve arkaplan görselinde menü, Ayarlar ve komut paleti artık okunaklı; kayıtlı tema ayarları değişmez.",
+      "Bir pencere açıkken basılan tuşlar arkadaki terminale gitmiyor; Esc yalnızca en üstteki pencereyi kapatıyor.",
+      "Ctrl+Tab ile geçilen terminal klavye odağını alıyor; Ctrl+Shift+Tab Linux'ta da çalışıyor.",
+    ],
+  },
+  {
     version: "1.7.2",
     title: "Panel sürükleme, oturum listesi ve MCP güncelleme düzeltmeleri",
     items: [
