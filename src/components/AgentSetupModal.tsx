@@ -142,13 +142,13 @@ export function AgentSetupContent({ onClose }: { onClose?: () => void }) {
           <span className="flex items-center gap-1.5">
             Node:{" "}
             <span className={env?.node_installed ? "text-[var(--ok)]" : "text-[var(--txt-dim)]"}>
-              {env?.node_version || "yok"}
+              {env ? env.node_version || "yok" : loading ? "taranıyor…" : "?"}
             </span>
           </span>
           <span className="flex items-center gap-1.5">
             npm:{" "}
             <span className={env?.npm_installed ? "text-[var(--ok)]" : "text-[var(--txt-dim)]"}>
-              {env?.npm_version || "yok"}
+              {env ? env.npm_version || "yok" : loading ? "taranıyor…" : "?"}
             </span>
           </span>
           <span className="text-[var(--txt-dim)]">(kurulum için gerekmez)</span>
