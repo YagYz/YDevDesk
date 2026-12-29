@@ -24,6 +24,8 @@ const manifest: ModuleManifest = {
 export default manifest;
 ```
 
+Manifest metinleri varsayılandır. İki dilde ad için `src/i18n/locales/{tr,en}/main.json` dosyalarına `module.<id>.title` ve `module.<id>.desc` ekleyin (`src/i18n/i18n.test.ts` denetler).
+
 ## 2. Çekirdek Servislere Erişin
 
 Modül bileşeninizde `useModuleSDK("my_module")` kullanın:

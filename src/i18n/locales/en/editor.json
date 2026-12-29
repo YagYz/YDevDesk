@@ -23,6 +23,8 @@
   "editor.explorer.deletePermanentConfirm": "Delete Permanently",
   "editor.format": "Format (Prettier, Shift+Alt+F)",
   "editor.run": "Run (in terminal)",
+  "editor.preview.open": "Show Markdown preview",
+  "editor.preview.close": "Close preview, back to editing",
   "editor.run.unsupported": "No run command for this file type",
   "editor.save": "Save",
   "editor.loading": "Loading…",

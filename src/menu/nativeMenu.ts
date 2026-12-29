@@ -29,7 +29,7 @@ async function buildItem(it: MenuItem, registry: CommandRegistry, t: TFn): Promi
     return Submenu.new({ text, items });
   }
   const command = it.command;
-  return NativeItem.new({
+  const options = {
     id: it.id,
     text,
     enabled: !!command && registry.isEnabled(command),
@@ -37,7 +37,9 @@ async function buildItem(it: MenuItem, registry: CommandRegistry, t: TFn): Promi
     action: () => {
       if (command) void registry.run(command);
     },
-  });
+  };
+  // Sistem menüsünün tanımadığı bir tuş seçilmişse öğe kısayolsuz kurulur; yoksa bütün menü kurulamazdı
+  return NativeItem.new(options).catch(() => NativeItem.new({ ...options, accelerator: undefined }));
 }
 
 /**

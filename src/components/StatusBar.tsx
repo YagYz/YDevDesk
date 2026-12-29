@@ -1,3 +1,4 @@
+import { agentText } from "../i18n/labels";
 import { useEffect, useState } from "react";
 import { useAgent, useHomelab } from "../context/DataContext";
 import { formatClock, formatSpeed } from "../lib/format";
@@ -30,7 +31,7 @@ export function StatusBar() {
     <footer className="h-6 shrink-0 flex items-center gap-4 px-3 border-t border-[var(--border)] bg-[var(--surface)] text-[10px] text-[var(--txt-muted)] font-mono">
       <span className="flex items-center gap-1.5 min-w-0 truncate">
         <Dot tone={agent.agent_state === "working" ? "ok" : "idle"} />
-        <span className="truncate">{agent.marquee_text}</span>
+        <span className="truncate">{agentText(t, agent.marquee_text)}</span>
       </span>
       <div className="ml-auto flex items-center gap-4 shrink-0">
         {hubStatus !== "unconfigured" && (
@@ -57,7 +58,7 @@ export function StatusBar() {
             {problems.warnings}
           </span>
         </button>
-        <span className="shrink-0">{agent.active_sessions_count} oturum</span>
+        <span className="shrink-0">{t("status.sessions", { n: agent.active_sessions_count })}</span>
         {version && <span className="shrink-0 text-[var(--txt-dim)]">v{version}</span>}
         <span className="shrink-0 text-[var(--txt-main)]">{clock}</span>
       </div>

@@ -1,3 +1,4 @@
+import { useT } from "../i18n/useT";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, GitBranch, GitPullRequest, RefreshCw } from "lucide-react";
 import { ErrorBanner, PanelBody } from "../components/ui";
@@ -17,6 +18,7 @@ const STORE_KEY = "ydevdesk.git.project";
 const STATUS_COLOR: Record<string, string> = { M: "var(--warn)", A: "var(--ok)", D: "var(--err)", "??": "var(--txt-dim)" };
 
 export default function GitPanel() {
+  const t = useT();
   const { projectRoots } = useSettings();
   const [entries, setEntries] = useState<{ root: string; name: string }[]>([]);
   const [selected, setSelected] = useState(() => localStorage.getItem(STORE_KEY) ?? "");
@@ -80,7 +82,7 @@ export default function GitPanel() {
             </option>
           ))}
         </select>
-        <button onClick={load} title="Yenile" className="px-1.5 rounded-md border border-[var(--border)] hover:bg-[var(--surface-raised)]">
+        <button onClick={load} title={t("common.refresh")} className="px-1.5 rounded-md border border-[var(--border)] hover:bg-[var(--surface-raised)]">
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
         </button>
       </div>
@@ -116,13 +118,13 @@ export default function GitPanel() {
                 </div>
               </div>
             ) : (
-              <span className="text-[var(--txt-dim)]">Bu branch için PR yok</span>
+              <span className="text-[var(--txt-dim)]">{t("git.noPr")}</span>
             )}
           </div>
           <div>
-            <div className="text-[10px] text-[var(--txt-dim)] mb-1">Değişen dosyalar ({info.changes.length})</div>
+            <div className="text-[10px] text-[var(--txt-dim)] mb-1">{t("git.changed", { n: info.changes.length })}</div>
             {info.changes.length === 0 ? (
-              <div className="text-[var(--txt-dim)]">Çalışma ağacı temiz.</div>
+              <div className="text-[var(--txt-dim)]">{t("git.clean")}</div>
             ) : (
               <ul className="space-y-0.5 max-h-60 overflow-auto">
                 {info.changes.map((c) => (

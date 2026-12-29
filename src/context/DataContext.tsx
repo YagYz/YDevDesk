@@ -1,3 +1,4 @@
+import { tActive } from "../i18n/index.ts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../lib/tauri";
 import { notify } from "../lib/notify";
@@ -172,8 +173,8 @@ function DataSyncLayer({ children }: { children: ReactNode }) {
           if (notifRef.current.enabled && notifiedUpdateRef.current !== info.latest_version) {
             notifiedUpdateRef.current = info.latest_version;
             notify(
-              "YDevDesk Güncellemesi Hazır",
-              `v${info.latest_version} yayınlandı. Uygulama içinden güncelleyebilirsin.`,
+              tActive("notify.update"),
+              tActive("notify.update.body", { v: info.latest_version }),
             );
           }
         })

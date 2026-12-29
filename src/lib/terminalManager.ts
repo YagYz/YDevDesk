@@ -1,9 +1,11 @@
+import { tActive } from "../i18n/index.ts";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { friendlyErrorMessage } from "./errors";
+import { createWheelStepper, effectiveFont, loadZoom, saveZoom, stepZoom } from "./terminalZoom";
 
 export const DEFAULT_TERMINAL_COLORS: Record<string, string> = {
   background: "#06090e",
@@ -41,6 +43,9 @@ export function withAlpha(color: string, alpha: number): string {
 const FONT =
   '"JetBrainsMono Nerd Font", "JetBrainsMono Nerd Font Mono", "MesloLGS Nerd Font", "JetBrains Mono", Menlo, Monaco, monospace';
 
+/** Onay bu kadar çıktı işlenince toplu gönderilir; Rust'taki MAX_UNACKED'den küçük olmalı. */
+const ACK_BATCH = 64 * 1024;
+
 type Entry = {
   term: Terminal;
   fit: FitAddon;
@@ -62,7 +67,9 @@ type Entry = {
 class TerminalManager {
   private entries = new Map<string, Entry>();
   private currentTheme: Record<string, string> = { ...DEFAULT_TERMINAL_COLORS };
+  /** Temadaki yazı boyutu; ekrandaki boyut buna `zoom` eklenerek bulunur. */
   private fontSize = 13;
+  private zoom = loadZoom();
   private cursorStyle: "block" | "underline" | "bar" = "block";
 
   /** Renkleri varsayılan palet üstüne bindirir; arkaplan opaklığı rgba'ya çevrilerek uygulanır. */
@@ -77,14 +84,36 @@ class TerminalManager {
     this.currentTheme = merged;
     this.fontSize = cfg.fontSize ?? 13;
     this.cursorStyle = cfg.cursorStyle ?? "block";
-    for (const [id, entry] of this.entries) {
+    for (const entry of this.entries.values()) {
       if (entry.disposed) continue;
       entry.term.options.theme = this.currentTheme;
       entry.term.options.cursorStyle = this.cursorStyle;
-      if (entry.term.options.fontSize !== this.fontSize) {
-        entry.term.options.fontSize = this.fontSize;
-        if (entry.opened) this.fit(id);
-      }
+    }
+    this.applyFont();
+  }
+
+  private applyFont(): void {
+    const size = effectiveFont(this.fontSize, this.zoom);
+    for (const [id, entry] of this.entries) {
+      if (entry.disposed || entry.term.options.fontSize === size) continue;
+      entry.term.options.fontSize = size;
+      if (entry.opened) this.fit(id);
+    }
+  }
+
+  /** Bütün terminallerin yazısını büyütür (+1) / küçültür (-1); 0 temadaki boyuta döner. */
+  zoomBy(step: number): void {
+    this.zoom = step === 0 ? 0 : stepZoom(this.fontSize, this.zoom, step);
+    saveZoom(this.zoom);
+    this.applyFont();
+  }
+
+  /** Odaktaki terminalde seçili metni panoya kopyalar. */
+  copySelection(): void {
+    for (const { term } of this.entries.values()) {
+      if (!term.element?.contains(document.activeElement)) continue;
+      const sel = term.getSelection();
+      if (sel) navigator.clipboard.writeText(sel).catch(() => {});
     }
   }
 
@@ -112,6 +141,20 @@ class TerminalManager {
       const vp = entry.term.element?.querySelector(".xterm-viewport");
       vp?.addEventListener("scroll", showScrollbar, { passive: true });
       vp?.addEventListener("wheel", showScrollbar, { passive: true });
+
+      // Ctrl+tekerlek yazıyı büyütür; capture: fare izleyen TUI'lere (vim, ajanlar) kaydırma olarak gitmesin.
+      const wheelStep = createWheelStepper();
+      entry.term.element?.addEventListener(
+        "wheel",
+        (e) => {
+          if (!e.ctrlKey) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const dir = wheelStep(e.deltaY, e.deltaMode);
+          if (dir) this.zoomBy(dir);
+        },
+        { passive: false, capture: true },
+      );
 
       // Click-to-Cursor: normal tamponda ve fare izleme kapalıyken tıklanan sütuna ok tuşu gönderir.
       let downPos: { x: number; y: number } | null = null;
@@ -190,7 +233,7 @@ class TerminalManager {
     const term = new Terminal({
       cursorBlink: true,
       fontFamily: FONT,
-      fontSize: this.fontSize,
+      fontSize: effectiveFont(this.fontSize, this.zoom),
       cursorStyle: this.cursorStyle,
       allowTransparency: true,
       lineHeight: 1.25,
@@ -207,26 +250,6 @@ class TerminalManager {
     const entry: Entry = { term, fit, disposed: false, unlisten: [], opened: false, pending: this.pendingById.get(id) };
     this.pendingById.delete(id);
     this.entries.set(id, entry);
-
-    term.attachCustomKeyEventHandler((e) => {
-      if (e.type === "keydown") {
-        if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === "Tab") {
-          return false;
-        }
-        if (e.ctrlKey && e.shiftKey && (e.key === "C" || e.key === "c")) {
-          const sel = term.getSelection();
-          if (sel) navigator.clipboard.writeText(sel).catch(() => {});
-          return false;
-        }
-        if (
-          ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "t") ||
-          ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "p")
-        ) {
-          return false;
-        }
-      }
-      return true;
-    });
 
     term.onData((data) => {
       invoke("write_pty", { sessionId: id, data }).catch(console.error);
@@ -252,9 +275,19 @@ class TerminalManager {
   }
 
   private async start(id: string, entry: Entry, initCmd?: string, cwd?: string): Promise<void> {
+    // İşlenen çıktı Rust'a bildirilir; bildirilmezse okuma durur (sonsuz çıktı belleği doldurmasın).
+    let unacked = 0;
     // Önce dinleyiciler kaydedilir, böylece ilk çıktı kaçmaz.
     const unData = await listen<string>(`pty-data-${id}`, (ev) => {
-      if (!entry.disposed) entry.term.write(ev.payload);
+      if (!entry.disposed) {
+        const len = ev.payload.length;
+        entry.term.write(ev.payload, () => {
+          unacked += len;
+          if (unacked < ACK_BATCH) return;
+          invoke("ack_pty", { sessionId: id, len: unacked }).catch(() => {});
+          unacked = 0;
+        });
+      }
       if (!entry.ready) {
         entry.ready = true;
         // Kabuk (özellikle PowerShell) ilk çıktıdan sonra istemi kurar; kısa bekleyip komutları yaz.
@@ -262,7 +295,7 @@ class TerminalManager {
       }
     });
     const unExit = await listen(`pty-exit-${id}`, () => {
-      if (!entry.disposed) entry.term.write("\r\n\x1b[2m[süreç sonlandı]\x1b[0m\r\n");
+      if (!entry.disposed) entry.term.write(`\r\n\x1b[2m[${tActive("term.exited")}]\x1b[0m\r\n`);
     });
     if (entry.disposed) {
       unData();

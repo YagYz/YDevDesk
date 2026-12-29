@@ -76,6 +76,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             pty::start_pty,
             pty::write_pty,
+            pty::ack_pty,
             pty::resize_pty,
             pty::close_pty,
             window_notify::app_window_close,

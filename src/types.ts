@@ -300,6 +300,8 @@ export type AppSettings = {
   handoff_default_agent?: "" | "claude" | "agy" | "codex";
   /** Oturumlar sekmesinde ajan başına listelenen en fazla oturum (5-500, varsayılan 30). */
   sessions_per_agent?: number;
+  /** Değiştirilen kısayollar: komut kimliği → `CmdOrCtrl+Shift+K`; "" = kapalı. Listede olmayan komut varsayılanı kullanır. */
+  keybindings?: Record<string, string>;
 };
 
 /** Editör: `list_dir` girdisi. */

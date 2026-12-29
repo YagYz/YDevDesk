@@ -447,6 +447,7 @@ export default function ExplorerPanel() {
 
       {ctx && (
         <div
+          data-overlay
           className="fixed z-[200] min-w-44 rounded-lg border border-[var(--border-glow)] bg-[var(--surface)] shadow-2xl p-1 text-xs"
           style={{ left: ctx.x, top: ctx.y }}
           onMouseDown={(e) => e.stopPropagation()}

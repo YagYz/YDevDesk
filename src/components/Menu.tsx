@@ -25,6 +25,7 @@ export function Menu({ trigger, children, align = "left" }: { trigger: (open: bo
       <div onClick={() => setOpen((o) => !o)}>{trigger(open)}</div>
       {open && (
         <div
+          data-overlay
           className={`absolute top-full mt-1.5 z-50 min-w-60 rounded-xl border border-[var(--border-glow)] bg-[var(--surface)] shadow-2xl p-1 ${align === "right" ? "right-0" : "left-0"}`}
         >
           {children(() => setOpen(false))}

@@ -1,3 +1,5 @@
+import { tActive } from "../i18n/index.ts";
+import { useT } from "../i18n/useT";
 import { useCallback, useEffect, useState } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { Check, Code2, Copy, Eye, FileText, RefreshCw } from "lucide-react";
@@ -7,6 +9,7 @@ import { MarkdownView } from "../components/MarkdownView";
 import type { MarkdownParams } from "../types";
 
 export default function MarkdownPanel({ params }: IDockviewPanelProps<MarkdownParams>) {
+  const t = useT();
   const path = params?.path ?? "";
   const agent = params?.agent;
   const inlineContent = params?.content;
@@ -25,7 +28,7 @@ export default function MarkdownPanel({ params }: IDockviewPanelProps<MarkdownPa
       return;
     }
     if (!path) {
-      setError("Dosya yolu belirtilmedi");
+      setError(tActive("md.noPath"));
       setLoading(false);
       return;
     }
@@ -72,16 +75,16 @@ export default function MarkdownPanel({ params }: IDockviewPanelProps<MarkdownPa
           <button
             type="button"
             onClick={() => setRawMode((v) => !v)}
-            title={rawMode ? "Önizleme" : "Ham Markdown"}
+            title={rawMode ? t("md.preview") : t("md.rawTitle")}
             className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] border border-[var(--border)] bg-[var(--surface)] text-[var(--txt-muted)] hover:text-[var(--txt-main)] cursor-pointer"
           >
             {rawMode ? <Eye className="w-3 h-3" /> : <Code2 className="w-3 h-3" />}
-            <span>{rawMode ? "Önizleme" : "Ham"}</span>
+            <span>{rawMode ? t("md.preview") : t("md.raw")}</span>
           </button>
           <button
             type="button"
             onClick={copyAll}
-            title="İçeriği kopyala"
+            title={t("md.copy")}
             className="p-1.5 rounded border border-[var(--border)] bg-[var(--surface)] text-[var(--txt-muted)] hover:text-[var(--txt-main)] cursor-pointer"
           >
             {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
@@ -89,7 +92,7 @@ export default function MarkdownPanel({ params }: IDockviewPanelProps<MarkdownPa
           <button
             type="button"
             onClick={load}
-            title="Yenile"
+            title={t("common.refresh")}
             className="p-1.5 rounded border border-[var(--border)] bg-[var(--surface)] text-[var(--txt-muted)] hover:text-[var(--txt-main)] cursor-pointer"
           >
             <RefreshCw className={`w-3 h-3 ${loading ? "animate-spin" : ""}`} />
@@ -99,7 +102,7 @@ export default function MarkdownPanel({ params }: IDockviewPanelProps<MarkdownPa
 
       <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4">
         {loading ? (
-          <div className="text-xs text-[var(--txt-dim)]">Yükleniyor…</div>
+          <div className="text-xs text-[var(--txt-dim)]">{t("common.loading")}</div>
         ) : error ? (
           <div className="p-3 rounded-lg border border-red-500/30 bg-red-500/10 text-xs text-red-300">{error}</div>
         ) : rawMode ? (

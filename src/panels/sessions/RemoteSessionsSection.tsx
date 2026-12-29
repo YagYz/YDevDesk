@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/useT";
 import { formatAgo } from "../../lib/format";
 import { getAgentMeta } from "./meta";
 import type { SessionPrefs } from "../../types";
@@ -19,20 +20,21 @@ type Props = {
 };
 
 export function RemoteSessionsSection({ sessions, prefs, onNotice }: Props) {
+  const t = useT();
   if (sessions.length === 0) return null;
 
   return (
     <section>
       <div className="text-[10px] uppercase tracking-wider text-[var(--txt-dim)] mb-1.5">
-        Diğer Cihazlardaki Oturumlar
+        {t("remote.title")}
       </div>
       <ul className="space-y-1.5">
         {sessions.map((rs) => {
           const meta = getAgentMeta(rs.agent);
           const key = `${rs.agent}:${rs.session_id}`;
-          const displayTitle = prefs.aliases[key] || rs.title || `${meta.label} Oturumu`;
+          const displayTitle = prefs.aliases[key] || rs.title || t("sessions.untitled", { agent: meta.label });
           const agoSecs = Math.max(0, Math.floor((Date.now() - rs.updated_at) / 1000));
-          const notice = `Bu oturum yalnızca '${rs.device_name}' cihazında yerel olarak başlatılabilir.`;
+          const notice = t("remote.notice", { device: rs.device_name });
           return (
             <li key={`${rs.device_id}:${key}`}>
               <div
@@ -56,12 +58,12 @@ export function RemoteSessionsSection({ sessions, prefs, onNotice }: Props) {
                     {rs.device_name}
                   </span>
                   <span className="ml-auto text-[10px] text-[var(--txt-dim)] font-mono shrink-0">
-                    {formatAgo(agoSecs)}
+                    {formatAgo(agoSecs, t)}
                   </span>
                 </div>
                 <div className="mt-1 text-xs text-[var(--txt-main)] font-medium truncate">{displayTitle}</div>
                 <div className="mt-1 text-[10px] text-[var(--txt-dim)]">
-                  Başka cihazda ({rs.device_name}) · Bu cihazda başlatılamaz
+                  {t("remote.other", { device: rs.device_name })}
                 </div>
               </div>
             </li>

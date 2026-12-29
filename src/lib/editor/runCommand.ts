@@ -76,6 +76,11 @@ function extOf(name: string): string {
   return i < 0 ? "" : base.slice(i + 1).toLowerCase();
 }
 
+/** Çalıştır tuşu bu dosyalarda komut yerine önizleme açar. */
+export function isMarkdown(fileName: string): boolean {
+  return ["md", "markdown", "mdown", "mkd"].includes(extOf(fileName));
+}
+
 export function canRun(fileName: string): boolean {
   return !!RUNNERS[extOf(fileName)];
 }

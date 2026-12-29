@@ -1,3 +1,5 @@
+import { tActive } from "../i18n/index.ts";
+
 export type ErrorContext = "hub" | "git" | "update" | "agent" | "pty" | "settings";
 
 export interface FormattedError {
@@ -21,7 +23,7 @@ function cleanPrefix(raw: string): string {
 
 export function formatError(err: unknown, context?: ErrorContext): FormattedError {
   const raw = cleanPrefix(extractRawMessage(err));
-  if (!raw) return { message: "Bilinmeyen bir hata oluştu." };
+  if (!raw) return { message: tActive("err.unknown") };
 
   const low = raw.toLowerCase();
 
@@ -40,12 +42,12 @@ export function formatError(err: unknown, context?: ErrorContext): FormattedErro
   ) {
     const target =
       context === "hub"
-        ? "YDevHub sunucusuna"
+        ? tActive("err.target.hub")
         : context === "update"
-          ? "GitHub güncelleme sunucusuna"
-          : "Sunucuya";
+          ? tActive("err.target.update")
+          : tActive("err.target.server");
     return {
-      message: `${target} bağlanılamadı. Adresin doğru olduğundan ve servisin çalıştığından emin ol.`,
+      message: tActive("err.connect", { target }),
       detail: raw,
     };
   }
@@ -53,7 +55,7 @@ export function formatError(err: unknown, context?: ErrorContext): FormattedErro
   // Zaman aşımı
   if (low.includes("timed out") || low.includes("timeout") || low.includes("etimedout")) {
     return {
-      message: "İstek zaman aşımına uğradı. Sunucu yanıt vermiyor veya ağ yavaş olabilir.",
+      message: tActive("err.timeout"),
       detail: raw,
     };
   }
@@ -61,7 +63,7 @@ export function formatError(err: unknown, context?: ErrorContext): FormattedErro
   // TLS / SSL
   if (low.includes("certificate") || low.includes("tls") || low.includes("ssl") || low.includes("handshake")) {
     return {
-      message: "Güvenli bağlantı (SSL/TLS) kurulamadı.",
+      message: tActive("err.tls"),
       detail: raw,
     };
   }
@@ -69,13 +71,13 @@ export function formatError(err: unknown, context?: ErrorContext): FormattedErro
   // HTTP durum kodları
   if (/\b401\b/.test(low) || low.includes("unauthorized")) {
     return {
-      message: "Yetkisiz erişim (401). Ayarlar'dan API anahtarını kontrol et.",
+      message: tActive("err.401"),
       detail: raw,
     };
   }
   if (/\b403\b/.test(low) || low.includes("forbidden")) {
     return {
-      message: "Erişim reddedildi (403). GitHub istek sınırı dolmuş olabilir; VPN/WARP ortak IP kullanır, kapatıp tekrar dene.",
+      message: tActive("err.403"),
       detail: raw,
     };
   }
@@ -83,20 +85,20 @@ export function formatError(err: unknown, context?: ErrorContext): FormattedErro
     return {
       message:
         context === "hub"
-          ? "YDevHub uç noktası bulunamadı (404). Sunucu URL'ini kontrol et."
-          : "İstenen kaynak bulunamadı (404).",
+          ? tActive("err.404hub")
+          : tActive("err.404"),
       detail: raw,
     };
   }
   if (/\b429\b/.test(low) || low.includes("rate limit")) {
     return {
-      message: "Çok fazla istek gönderildi (429). Kısa süre bekleyip tekrar dene.",
+      message: tActive("err.429"),
       detail: raw,
     };
   }
   if (/\b50[0234]\b/.test(low)) {
     return {
-      message: "Sunucu geçici bir hata verdi. Biraz sonra tekrar dene.",
+      message: tActive("err.5xx"),
       detail: raw,
     };
   }
@@ -104,13 +106,13 @@ export function formatError(err: unknown, context?: ErrorContext): FormattedErro
   // Git özel hataları
   if (low.includes("not a git repository")) {
     return {
-      message: "Seçili klasör geçerli bir Git deposu değil.",
+      message: tActive("err.notRepo"),
       detail: raw,
     };
   }
   if (context === "git" && (low.includes("program not found") || low.includes("git:"))) {
     return {
-      message: "Sistemde Git komutu bulunamadı veya çalıştırılamadı.",
+      message: tActive("err.noGit"),
       detail: raw,
     };
   }
@@ -126,8 +128,8 @@ export function formatError(err: unknown, context?: ErrorContext): FormattedErro
     return {
       message:
         context === "git"
-          ? "Proje klasörü bulunamadı. Ayarlar'dan proje yolunu kontrol et."
-          : "Dosya veya klasör bulunamadı.",
+          ? tActive("err.noProject")
+          : tActive("err.noFile"),
       detail: raw,
     };
   }
@@ -140,7 +142,7 @@ export function formatError(err: unknown, context?: ErrorContext): FormattedErro
     low.includes("eacces")
   ) {
     return {
-      message: "Erişim izni reddedildi. Dosya veya sistem izinlerini kontrol et.",
+      message: tActive("err.permission"),
       detail: raw,
     };
   }
@@ -153,7 +155,7 @@ export function formatError(err: unknown, context?: ErrorContext): FormattedErro
     low.includes("invalid json")
   ) {
     return {
-      message: "Sunucudan gelen yanıt okunamadı (beklenmeyen veri biçimi).",
+      message: tActive("err.parse"),
       detail: raw,
     };
   }
@@ -161,7 +163,7 @@ export function formatError(err: unknown, context?: ErrorContext): FormattedErro
   // PTY / Terminal hatası
   if (context === "pty" || low.includes("pty") || low.includes("failed to spawn")) {
     return {
-      message: "Terminal oturumu başlatılamadı. Kabuk (shell) ayarlarını kontrol et.",
+      message: tActive("err.pty"),
       detail: raw,
     };
   }
@@ -180,8 +182,8 @@ export function formatError(err: unknown, context?: ErrorContext): FormattedErro
   const preview = firstLine.length > 120 ? `${firstLine.slice(0, 117)}…` : firstLine;
   return {
     message: context === "agent"
-      ? "Ajan kurulumu sırasında bir hata oluştu. Detayları inceleyebilirsin."
-      : `İşlem tamamlanamadı: ${preview}`,
+      ? tActive("err.agent")
+      : tActive("err.incomplete", { msg: preview }),
     detail: raw,
   };
 }

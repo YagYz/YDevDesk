@@ -1,3 +1,6 @@
+import type { TKey } from "../i18n/index.ts";
+import { agentText } from "../i18n/labels";
+import { useT } from "../i18n/useT";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Bot, Sparkles, Wrench } from "lucide-react";
 import { useWorkspace } from "../context/WorkspaceContext";
@@ -13,14 +16,14 @@ const ROTATE_MS = 4000;
 type WindowKey = "d1" | "d7" | "d30";
 type SourceKey = "all" | "agy" | "claude" | "codex";
 
-const WINDOW_OPTIONS: { key: WindowKey; label: string }[] = [
-  { key: "d1", label: "1g" },
-  { key: "d7", label: "7g" },
-  { key: "d30", label: "30g" },
+const WINDOW_OPTIONS: { key: WindowKey; label: TKey }[] = [
+  { key: "d1", label: "usage.win.d1" },
+  { key: "d7", label: "usage.win.d7" },
+  { key: "d30", label: "usage.win.d30" },
 ];
 
-const SOURCE_OPTIONS: { key: SourceKey; label: string }[] = [
-  { key: "all", label: "Tümü" },
+const SOURCE_OPTIONS: { key: SourceKey; label?: string }[] = [
+  { key: "all" },
   { key: "agy", label: "AGY" },
   { key: "claude", label: "Claude" },
   { key: "codex", label: "Codex" },
@@ -85,6 +88,7 @@ function QuotaGroup({ label, children }: { label: string; children: ReactNode })
 }
 
 function EnableRow({ text, button, busy, onClick }: { text: string; button: string; busy: boolean; onClick: () => void }) {
+  const t = useT();
   return (
     <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-2.5 py-1.5">
       <span className="text-[11px] text-[var(--txt-muted)]">{text}</span>
@@ -94,13 +98,14 @@ function EnableRow({ text, button, busy, onClick }: { text: string; button: stri
         className="inline-flex items-center gap-1 rounded-md bg-[var(--accent)]/15 px-2 py-1 text-[11px] font-medium text-[var(--accent)] hover:bg-[var(--accent)]/25 disabled:opacity-50 transition-colors"
       >
         <Sparkles className="w-3 h-3" />
-        {busy ? "Açılıyor..." : button}
+        {busy ? t("usage.enabling") : button}
       </button>
     </div>
   );
 }
 
 export default function AgentUsagePanel() {
+  const t = useT();
   const { agent, usage, combinedUsage, remoteSnapshots, syncStatus, refreshUsage } = useData();
   const ws = useWorkspace();
   const [tab, setTab] = useState<"live" | "analytics">("live");
@@ -159,8 +164,8 @@ export default function AgentUsagePanel() {
   const working = current ? current.state === "working" : agent.agent_state === "working";
   const ctxUsed = live.context_used ?? 0;
   const ctxLimit = live.context_limit ?? 0;
-  const contextValue = ctxLimit > 0 ? `${formatTokens(ctxUsed)} / ${formatTokens(ctxLimit)}` : `%${Math.round(live.used_percentage)}`;
-  const contextSub = ctxLimit > 0 ? `%${Math.round(live.used_percentage)} dolu` : "bağlam";
+  const contextValue = ctxLimit > 0 ? `${formatTokens(ctxUsed)} / ${formatTokens(ctxLimit)}` : t("common.percent", { n: Math.round(live.used_percentage) });
+  const contextSub = ctxLimit > 0 ? t("usage.full", { n: Math.round(live.used_percentage) }) : t("usage.contextSub");
   const quotaTone = (p: number) => (p < 15 ? "warn" : "ok");
   const agyConfigured = usage?.agy_quota_configured ?? true;
 
@@ -226,7 +231,7 @@ export default function AgentUsagePanel() {
         <Bot className="w-4 h-4 text-[var(--accent)]" />
         <span className="font-semibold truncate" title={current?.title || live.model}>{live.model}</span>
         {current && views.length > 1 && (
-          <span className="flex items-center gap-1 shrink-0" title={`${views.length} ajan çalışıyor`}>
+          <span className="flex items-center gap-1 shrink-0" title={t("usage.running", { n: views.length })}>
             <span className="rounded px-1 text-[10px] font-medium" style={{ color: AGENT_META[current.agent as "agy" | "claude" | "codex"]?.color ?? "var(--txt-muted)" }}>
               {AGENT_META[current.agent as "agy" | "claude" | "codex"]?.label ?? current.agent}
             </span>
@@ -241,11 +246,11 @@ export default function AgentUsagePanel() {
         )}
         <span className="ml-auto flex items-center gap-1.5 text-[var(--txt-muted)]">
           <Dot tone={working ? "ok" : "idle"} />
-          {working ? "çalışıyor" : "boşta"}
+          {working ? t("agent.working") : t("agent.idle")}
         </span>
         <button
           onClick={ws.openAgentSetup}
-          title="Ajan ve CLI kurulum sihirbazını aç"
+          title={t("usage.openSetup")}
           className="p-1 rounded-md text-[var(--txt-dim)] hover:text-[var(--accent)] hover:bg-[var(--surface-raised)] transition-colors"
         >
           <Wrench className="w-3.5 h-3.5" />
@@ -262,7 +267,7 @@ export default function AgentUsagePanel() {
               : "text-[var(--txt-dim)] hover:text-[var(--txt-main)]"
           }`}
         >
-          Canlı
+          {t("usage.live")}
         </button>
         <button
           type="button"
@@ -273,48 +278,48 @@ export default function AgentUsagePanel() {
               : "text-[var(--txt-dim)] hover:text-[var(--txt-main)]"
           }`}
         >
-          Analiz (1g/7g/30g)
+          {t("usage.analytics")}
         </button>
       </div>
 
       {tab === "live" && (
         <div onMouseEnter={() => setRotPaused(true)} onMouseLeave={() => setRotPaused(false)} className="space-y-3">
           <div className="grid grid-cols-2 gap-2">
-            <Stat label="Girdi" value={formatTokens(live.total_input_tokens)} sub="oturum toplamı" />
-            <Stat label="Çıktı" value={formatTokens(live.total_output_tokens)} sub="oturum toplamı" />
-            <Stat label="Maliyet" value={`$${live.session_cost.toFixed(3)}`} accent />
-            <Stat label="Bağlam" value={contextValue} sub={contextSub} />
+            <Stat label={t("usage.input")} value={formatTokens(live.total_input_tokens)} sub={t("usage.sessionTotal")} />
+            <Stat label={t("usage.output")} value={formatTokens(live.total_output_tokens)} sub={t("usage.sessionTotal")} />
+            <Stat label={t("usage.cost")} value={`$${live.session_cost.toFixed(3)}`} accent />
+            <Stat label={t("usage.context")} value={contextValue} sub={contextSub} />
           </div>
           {current?.title && <div className="truncate text-[10px] text-[var(--txt-muted)]" title={current.title}>{current.title}</div>}
-          {current && <div className="truncate text-[10px] text-[var(--txt-dim)]" title={live.marquee_text}>{live.marquee_text}</div>}
+          {current && <div className="truncate text-[10px] text-[var(--txt-dim)]" title={agentText(t, live.marquee_text)}>{agentText(t, live.marquee_text)}</div>}
 
           <div className="space-y-2.5">
-            <Bar label="Bağlam kullanımı" percent={live.used_percentage} tone={live.used_percentage > 85 ? "warn" : "accent"} />
+            <Bar label={t("usage.contextUse")} percent={live.used_percentage} tone={live.used_percentage > 85 ? "warn" : "accent"} />
 
             <QuotaGroup label="AGY">
               {agyHook === "custom" && (
                 <EnableRow
-                  text="Kendi AGY statusline'ın var: aynı anda çalışan oturumları ayırmak için YDevDesk'e bağla (komutun aynen çalışır, geri alınır)"
-                  button="Bağla"
+                  text={t("usage.wrapHint")}
+                  button={t("usage.wrap")}
                   busy={agyHookBusy}
                   onClick={toggleAgyWrap}
                 />
               )}
               {agyHook === "wrapped" && (
                 <div className="flex items-center justify-between text-[10px] text-[var(--txt-dim)] px-0.5">
-                  <span>Statusline'ın YDevDesk'e bağlı</span>
+                  <span>{t("usage.wrapped")}</span>
                   <button onClick={toggleAgyWrap} disabled={agyHookBusy} className="underline hover:text-[var(--txt-main)] disabled:opacity-50">
-                    Geri al
+                    {t("usage.unwrap")}
                   </button>
                 </div>
               )}
               {agyConfigured ? (
                 <>
-                  <Bar label="5 saatlik kota (kalan)" percent={agent.quota_5h_percent} tone={quotaTone(agent.quota_5h_percent)} />
-                  <Bar label="Haftalık kota (kalan)" percent={agent.quota_weekly_percent} tone={quotaTone(agent.quota_weekly_percent)} />
+                  <Bar label={t("usage.quota5h")} percent={agent.quota_5h_percent} tone={quotaTone(agent.quota_5h_percent)} />
+                  <Bar label={t("usage.quotaWeek")} percent={agent.quota_weekly_percent} tone={quotaTone(agent.quota_weekly_percent)} />
                 </>
               ) : (
-                <EnableRow text="AGY kota izleme kapalı" button="AGY Kota İzlemeyi Aç" busy={enablingHook === "agy"} onClick={() => handleEnableQuota("agy")} />
+                <EnableRow text={t("usage.agyOff")} button={t("usage.agyOn")} busy={enablingHook === "agy"} onClick={() => handleEnableQuota("agy")} />
               )}
             </QuotaGroup>
 
@@ -322,14 +327,14 @@ export default function AgentUsagePanel() {
               {claudeConfigured ? (
                 claude5h != null || claudeWk != null ? (
                   <>
-                    {claude5h != null && <Bar label="5 saatlik kota (kalan)" percent={claude5h} tone={quotaTone(claude5h)} />}
-                    {claudeWk != null && <Bar label="Haftalık kota (kalan)" percent={claudeWk} tone={quotaTone(claudeWk)} />}
+                    {claude5h != null && <Bar label={t("usage.quota5h")} percent={claude5h} tone={quotaTone(claude5h)} />}
+                    {claudeWk != null && <Bar label={t("usage.quotaWeek")} percent={claudeWk} tone={quotaTone(claudeWk)} />}
                   </>
                 ) : (
-                  <div className="text-[11px] text-[var(--txt-dim)] px-0.5">Kota Claude'daki bir sonraki yanıttan sonra görünür (abonelik gerekir).</div>
+                  <div className="text-[11px] text-[var(--txt-dim)] px-0.5">{t("usage.claudeWait")}</div>
                 )
               ) : (
-                <EnableRow text="Claude kota izleme kapalı" button="Claude Kota İzlemeyi Aç" busy={enablingHook === "claude"} onClick={() => handleEnableQuota("claude")} />
+                <EnableRow text={t("usage.claudeOff")} button={t("usage.claudeOn")} busy={enablingHook === "claude"} onClick={() => handleEnableQuota("claude")} />
               )}
             </QuotaGroup>
 
@@ -337,14 +342,14 @@ export default function AgentUsagePanel() {
               {usage?.codex_quota_5h_remaining != null || usage?.codex_quota_weekly_remaining != null ? (
                 <>
                   {usage?.codex_quota_5h_remaining != null && (
-                    <Bar label="5 saatlik kota (kalan)" percent={usage.codex_quota_5h_remaining} tone={quotaTone(usage.codex_quota_5h_remaining)} />
+                    <Bar label={t("usage.quota5h")} percent={usage.codex_quota_5h_remaining} tone={quotaTone(usage.codex_quota_5h_remaining)} />
                   )}
                   {usage?.codex_quota_weekly_remaining != null && (
-                    <Bar label="Haftalık kota (kalan)" percent={usage.codex_quota_weekly_remaining} tone={quotaTone(usage.codex_quota_weekly_remaining)} />
+                    <Bar label={t("usage.quotaWeek")} percent={usage.codex_quota_weekly_remaining} tone={quotaTone(usage.codex_quota_weekly_remaining)} />
                   )}
                 </>
               ) : (
-                <div className="text-[11px] text-[var(--txt-dim)] px-0.5">Codex oturumu bulunamadı; kota ilk oturumdan sonra görünür.</div>
+                <div className="text-[11px] text-[var(--txt-dim)] px-0.5">{t("usage.codexNone")}</div>
               )}
             </QuotaGroup>
           </div>
@@ -355,7 +360,7 @@ export default function AgentUsagePanel() {
         <div className="space-y-2.5">
         {otherDeviceCount > 0 && (
           <div className="flex items-center justify-between gap-2 text-[10px]">
-            <span className="text-[var(--txt-dim)]">{otherDeviceCount + 1} cihaz bağlı</span>
+            <span className="text-[var(--txt-dim)]">{t("usage.devices", { n: otherDeviceCount + 1 })}</span>
             <div className="inline-flex rounded-md border border-[var(--border)] bg-[var(--surface-raised)] p-0.5">
               <button
                 type="button"
@@ -364,7 +369,7 @@ export default function AgentUsagePanel() {
                   scope === "all" ? "bg-[var(--accent)]/20 text-[var(--accent)] font-medium" : "text-[var(--txt-dim)]"
                 }`}
               >
-                Tüm Cihazlar
+                {t("usage.allDevices")}
               </button>
               <button
                 type="button"
@@ -373,7 +378,7 @@ export default function AgentUsagePanel() {
                   scope === "local" ? "bg-[var(--accent)]/20 text-[var(--accent)] font-medium" : "text-[var(--txt-dim)]"
                 }`}
               >
-                Bu Cihaz
+                {t("usage.thisDevice")}
               </button>
             </div>
           </div>
@@ -390,7 +395,7 @@ export default function AgentUsagePanel() {
                     : "text-[var(--txt-dim)] hover:text-[var(--txt-main)]"
                 }`}
               >
-                {opt.label}
+                {t(opt.label)}
               </button>
             ))}
           </div>
@@ -406,7 +411,7 @@ export default function AgentUsagePanel() {
                     : "text-[var(--txt-dim)] hover:text-[var(--txt-main)]"
                 }`}
               >
-                {opt.label}
+                {opt.label ?? t("common.all")}
               </button>
             ))}
           </div>
@@ -415,14 +420,14 @@ export default function AgentUsagePanel() {
         {summary ? (
           <>
             <div className="grid grid-cols-3 gap-1.5">
-              <Stat label="Girdi" value={formatTokens(summary.input)} />
-              <Stat label="Çıktı" value={formatTokens(summary.output)} />
-              <Stat label="Maliyet" value={formatUsd(summary.cost, summary.estimated)} accent />
+              <Stat label={t("usage.input")} value={formatTokens(summary.input)} />
+              <Stat label={t("usage.output")} value={formatTokens(summary.output)} />
+              <Stat label={t("usage.cost")} value={formatUsd(summary.cost, summary.estimated)} accent />
             </div>
 
             <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] p-2">
               <div className="flex items-center justify-between text-[10px] text-[var(--txt-dim)] mb-1.5">
-                <span>Günlük Token</span>
+                <span>{t("usage.daily")}</span>
                 <div className="flex items-center gap-2">
                   {(["agy", "claude", "codex"] as const).map((id) => (
                     <span key={id} className="inline-flex items-center gap-1">
@@ -469,7 +474,7 @@ export default function AgentUsagePanel() {
                 </div>
               ) : (
                 <div className="h-10 flex items-center justify-center text-[11px] text-[var(--txt-dim)]">
-                  Kayıtlı kullanım yok
+                  {t("usage.none")}
                 </div>
               )}
             </div>
@@ -495,7 +500,7 @@ export default function AgentUsagePanel() {
             </div>
           </>
         ) : (
-          <div className="py-3 text-center text-[11px] text-[var(--txt-dim)]">Analitik yükleniyor...</div>
+          <div className="py-3 text-center text-[11px] text-[var(--txt-dim)]">{t("usage.loading")}</div>
         )}
         </div>
       )}

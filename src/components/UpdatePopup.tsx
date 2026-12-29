@@ -1,3 +1,4 @@
+import { useT } from "../i18n/useT";
 import { useState } from "react";
 import { Download, ExternalLink, Loader2, Sparkles, X } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -6,6 +7,7 @@ import { api } from "../lib/tauri";
 import { ErrorBanner } from "./ui";
 
 export function UpdatePopup({ onOpenDetails }: { onOpenDetails: () => void }) {
+  const t = useT();
   const { availableUpdate, dismissUpdate } = useData();
   const [installing, setInstalling] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
@@ -34,7 +36,7 @@ export function UpdatePopup({ onOpenDetails }: { onOpenDetails: () => void }) {
   };
 
   return (
-    <div className="fixed bottom-9 right-4 z-50 w-80 rounded-xl border border-[var(--accent)]/40 bg-[var(--surface)]/95 backdrop-blur-md shadow-2xl p-3 space-y-2.5 text-xs">
+    <div data-overlay className="fixed bottom-9 right-4 z-50 w-80 rounded-xl border border-[var(--accent)]/40 bg-[var(--surface)]/95 backdrop-blur-md shadow-2xl p-3 space-y-2.5 text-xs">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <div className="p-1.5 rounded-lg bg-[var(--accent)]/15 text-[var(--accent)] shrink-0">
@@ -42,17 +44,17 @@ export function UpdatePopup({ onOpenDetails }: { onOpenDetails: () => void }) {
           </div>
           <div className="min-w-0">
             <div className="font-semibold text-[var(--txt-main)] truncate">
-              Yeni Sürüm: v{availableUpdate.latest_version}
+              {t("update.new", { v: availableUpdate.latest_version })}
             </div>
             <div className="text-[10px] font-mono text-[var(--txt-dim)]">
-              Mevcut: v{availableUpdate.current_version}
+              {t("update.current", { v: availableUpdate.current_version })}
             </div>
           </div>
         </div>
         <button
           type="button"
           onClick={dismissUpdate}
-          title="Sonra"
+          title={t("common.later")}
           className="p-1 rounded text-[var(--txt-dim)] hover:text-[var(--txt-main)] hover:bg-[var(--surface-raised)] cursor-pointer"
         >
           <X className="w-3.5 h-3.5" />
@@ -73,7 +75,7 @@ export function UpdatePopup({ onOpenDetails }: { onOpenDetails: () => void }) {
           className="px-2 py-1 rounded-md border border-[var(--border)] text-[var(--txt-muted)] hover:text-[var(--txt-main)] hover:bg-[var(--surface-raised)] flex items-center gap-1 cursor-pointer"
         >
           <ExternalLink className="w-3 h-3" />
-          Detaylar
+          {t("common.details")}
         </button>
         <button
           type="button"
@@ -82,7 +84,7 @@ export function UpdatePopup({ onOpenDetails }: { onOpenDetails: () => void }) {
           className="px-2.5 py-1 rounded-md bg-[var(--accent)] text-black font-semibold hover:brightness-110 disabled:opacity-60 flex items-center gap-1 cursor-pointer"
         >
           {installing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
-          {installing ? "Kuruluyor..." : "Şimdi Güncelle"}
+          {installing ? t("update.installing") : t("update.now")}
         </button>
       </div>
     </div>

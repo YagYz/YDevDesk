@@ -1,3 +1,4 @@
+import { useT } from "../i18n/useT";
 import { useState } from "react";
 import { CloudOff, Loader2, PlugZap } from "lucide-react";
 import { useData } from "../context/DataContext";
@@ -5,13 +6,14 @@ import { formatError } from "../lib/errors";
 import { Empty, PanelBody } from "./ui";
 
 export function HubEmpty() {
+  const t = useT();
   const { hubStatus, hubError, refreshHub } = useData();
   const [showDetail, setShowDetail] = useState(false);
 
   if (hubStatus === "loading") {
     return (
       <PanelBody>
-        <Empty icon={<Loader2 className="w-5 h-5 animate-spin" />} title="YDevHub'a bağlanılıyor…" />
+        <Empty icon={<Loader2 className="w-5 h-5 animate-spin" />} title={t("hub.connecting")} />
       </PanelBody>
     );
   }
@@ -19,10 +21,10 @@ export function HubEmpty() {
     const formatted = formatError(hubError, "hub");
     return (
       <PanelBody>
-        <Empty icon={<CloudOff className="w-5 h-5 text-[var(--err)]" />} title="YDevHub'a ulaşılamadı" hint={formatted.message} />
+        <Empty icon={<CloudOff className="w-5 h-5 text-[var(--err)]" />} title={t("hub.unreachable")} hint={formatted.message} />
         <div className="flex items-center justify-center gap-3">
           <button onClick={refreshHub} className="text-[11px] text-[var(--accent)] hover:underline cursor-pointer">
-            Yeniden dene
+            {t("common.retry")}
           </button>
           {formatted.detail && formatted.detail !== formatted.message && (
             <button
@@ -30,7 +32,7 @@ export function HubEmpty() {
               onClick={() => setShowDetail((v) => !v)}
               className="text-[11px] text-[var(--txt-dim)] hover:text-[var(--txt-muted)] hover:underline cursor-pointer"
             >
-              {showDetail ? "Detayı gizle" : "Teknik detay"}
+              {showDetail ? t("common.hideDetail") : t("common.techDetail")}
             </button>
           )}
         </div>
@@ -44,7 +46,7 @@ export function HubEmpty() {
   }
   return (
     <PanelBody>
-      <Empty icon={<PlugZap className="w-5 h-5" />} title="YDevHub bağlı değil" hint="Ayarlar'dan URL ve API anahtarını gir." />
+      <Empty icon={<PlugZap className="w-5 h-5" />} title={t("hub.notConnected")} hint={t("hub.notConnected.hint")} />
     </PanelBody>
   );
 }

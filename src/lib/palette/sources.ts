@@ -1,7 +1,10 @@
+import type { TKey } from "../../i18n/index.ts";
+import type { TFn } from "../../i18n/useT";
+import { moduleDesc, moduleTitle, presetDesc } from "../../i18n/labels";
 import { AlertTriangle, Layers, PanelTop, Palette, Play, Plug, RotateCcw, Settings, SquareTerminal, Undo2, Wrench, Zap } from "lucide-react";
 import type { WorkspaceActions } from "../../context/WorkspaceContext";
 import { createModuleSDK } from "../../sdk/moduleSdk";
-import { MODULES } from "../../panels/registry";
+import { MODULE_MAP, MODULES } from "../../panels/registry";
 import { hasConnection } from "../settings";
 import { lspActions } from "../lsp/actions";
 import { getServerStatuses } from "../lsp/stores";
@@ -9,6 +12,7 @@ import type { AppSettings, InstalledPlugin, ThemeManifest, UserCommand } from ".
 import type { PaletteItem } from "./search";
 
 export type PaletteContext = {
+  t: TFn;
   workspace: WorkspaceActions;
   settings: AppSettings;
   themes: ThemeManifest[];
@@ -18,27 +22,29 @@ export type PaletteContext = {
   saveSettings: (next: AppSettings) => Promise<void>;
 };
 
-const SETTINGS_TABS: [string, string][] = [
-  ["general", "Genel"],
-  ["connections", "Bağlantılar"],
-  ["modules", "Modüller"],
-  ["themes", "Temalar"],
-  ["plugins", "Eklentiler"],
-  ["commands", "Komutlar"],
-  ["notifications", "Bildirimler"],
-  ["agents", "Ajanlar"],
-  ["knowledge", "Bilgi Ağı"],
-  ["sync", "Senkronizasyon"],
-  ["update", "Sürüm"],
+const SETTINGS_TABS: [string, TKey][] = [
+  ["general", "settings.tab.general"],
+  ["shortcuts", "keys.title"],
+  ["connections", "settings.tab.connections"],
+  ["modules", "settings.tab.modules"],
+  ["themes", "settings.tab.themes"],
+  ["plugins", "settings.tab.plugins"],
+  ["commands", "settings.tab.commands"],
+  ["notifications", "settings.tab.notifications"],
+  ["agents", "settings.tab.agents"],
+  ["knowledge", "settings.tab.knowledge"],
+  ["sync", "settings.tab.sync"],
+  ["update", "settings.tab.update"],
 ];
 
 /** Açık Dockview panelleri; `@` modunda ve genel aramada kullanılır. */
 export function panelItems(ctx: PaletteContext): PaletteItem[] {
+  const { t } = ctx;
   return ctx.workspace.listPanels().map((p) => ({
     id: `panel:${p.id}`,
-    title: p.title,
+    title: MODULE_MAP[p.component] ? moduleTitle(t, MODULE_MAP[p.component]) : p.title,
     subtitle: p.component === "terminal" ? "Terminal" : p.component,
-    group: "Açık paneller",
+    group: t("pal.group.openPanels"),
     icon: p.component === "terminal" ? SquareTerminal : PanelTop,
     run: () => ctx.workspace.focusPanel(p.id),
   }));
@@ -46,7 +52,7 @@ export function panelItems(ctx: PaletteContext): PaletteItem[] {
 
 /** Çekirdeğin kendi komutları: modül aç/kapat, terminal, çalışma alanı, ayarlar, tema, eklentiler. */
 export function coreItems(ctx: PaletteContext): PaletteItem[] {
-  const { workspace: ws, settings } = ctx;
+  const { t, workspace: ws, settings } = ctx;
   const items: PaletteItem[] = [];
 
   for (const m of MODULES) {
@@ -54,10 +60,10 @@ export function coreItems(ctx: PaletteContext): PaletteItem[] {
     const open = ws.isModuleOpen(m.id);
     items.push({
       id: `module:${m.id}`,
-      title: `${open ? "Kapat" : "Aç"}: ${m.title}`,
-      subtitle: m.description,
+      title: t(open ? "pal.close" : "pal.open", { name: moduleTitle(t, m) }),
+      subtitle: moduleDesc(t, m),
       keywords: ["panel", "modül", m.id],
-      group: "Paneller",
+      group: t("pal.group.panels"),
       icon: m.icon,
       run: () => ws.toggleModule(m.id),
     });
@@ -66,8 +72,8 @@ export function coreItems(ctx: PaletteContext): PaletteItem[] {
   for (const p of settings.terminal_presets) {
     items.push({
       id: `preset:${p.id}`,
-      title: `Yeni oturum: ${p.title}`,
-      subtitle: p.description,
+      title: t("pal.newSession", { name: p.title }),
+      subtitle: presetDesc(t, p),
       keywords: ["terminal", "oturum", p.kind],
       group: "Terminal",
       icon: Play,
@@ -76,7 +82,7 @@ export function coreItems(ctx: PaletteContext): PaletteItem[] {
   }
   items.push({
     id: "terminal:new",
-    title: "Yeni terminal",
+    title: t("pal.newTerminal"),
     keywords: ["shell", "kabuk"],
     group: "Terminal",
     icon: SquareTerminal,
@@ -89,7 +95,7 @@ export function coreItems(ctx: PaletteContext): PaletteItem[] {
       title: a.title,
       subtitle: a.cmd,
       keywords: ["hızlı", "eylem"],
-      group: "Hızlı eylemler",
+      group: t("pal.group.quick"),
       icon: Zap,
       run: () => ws.runInTerminal(a.cmd),
     });
@@ -98,9 +104,9 @@ export function coreItems(ctx: PaletteContext): PaletteItem[] {
   for (const w of ws.workspaces) {
     items.push({
       id: `workspace:${w.id}`,
-      title: `Çalışma alanı yükle: ${w.name}`,
+      title: t("pal.loadWs", { name: w.name }),
       keywords: ["düzen", "layout"],
-      group: "Çalışma alanı",
+      group: t("pal.group.ws"),
       icon: Layers,
       run: () => ws.loadSavedWorkspace(w.id),
     });
@@ -108,9 +114,9 @@ export function coreItems(ctx: PaletteContext): PaletteItem[] {
   items.push(
     {
       id: "layout:restore-closed",
-      title: "Son kapanan paneli geri aç",
+      title: t("pal.restore"),
       keywords: ["geri", "kapanan", "restore"],
-      group: "Çalışma alanı",
+      group: t("pal.group.ws"),
       icon: Undo2,
       run: () => {
         ws.restoreClosedPanel();
@@ -118,17 +124,17 @@ export function coreItems(ctx: PaletteContext): PaletteItem[] {
     },
     {
       id: "layout:reset",
-      title: "Düzeni sıfırla",
+      title: t("pal.reset"),
       keywords: ["layout", "varsayılan"],
-      group: "Çalışma alanı",
+      group: t("pal.group.ws"),
       icon: RotateCcw,
       run: () => ws.resetLayout(),
     },
     {
       id: "agents:setup",
-      title: "Ajanlara bağlan (Bilgi Ağı kurulumu)",
+      title: t("pal.connectAgents"),
       keywords: ["claude", "codex", "agy", "mcp"],
-      group: "Ajanlar",
+      group: t("pal.group.agents"),
       icon: Wrench,
       run: () => ws.openAgentSetup(),
     },
@@ -137,10 +143,10 @@ export function coreItems(ctx: PaletteContext): PaletteItem[] {
   items.push(
     {
       id: "lsp:restart",
-      title: "Dil sunucusunu yeniden başlat",
-      subtitle: "Çöken/hatalı sunucuları; yoksa tüm sunucuları",
+      title: t("pal.lspRestart"),
+      subtitle: t("pal.lspRestart.sub"),
       keywords: ["lsp", "language server", "dil sunucusu", "restart"],
-      group: "Dil sunucusu",
+      group: t("pal.group.lsp"),
       icon: RotateCcw,
       run: () => {
         const all = getServerStatuses();
@@ -150,9 +156,9 @@ export function coreItems(ctx: PaletteContext): PaletteItem[] {
     },
     {
       id: "lsp:problems",
-      title: "Sorunlar panelini aç",
+      title: t("pal.problems"),
       keywords: ["problems", "tanılama", "hata", "uyarı", "lsp"],
-      group: "Dil sunucusu",
+      group: t("pal.group.lsp"),
       icon: AlertTriangle,
       run: () => {
         if (!ws.isModuleOpen("problems")) ws.toggleModule("problems");
@@ -163,27 +169,27 @@ export function coreItems(ctx: PaletteContext): PaletteItem[] {
   for (const [tab, label] of SETTINGS_TABS) {
     items.push({
       id: `settings:${tab}`,
-      title: `Ayarlar: ${label}`,
+      title: t("pal.settings", { name: t(label) }),
       keywords: ["ayar", "settings"],
-      group: "Ayarlar",
+      group: t("pal.group.settings"),
       icon: Settings,
       run: () => ws.openSettings(tab),
     });
   }
 
-  for (const t of ctx.themes) {
-    const active = (settings.theme_id ?? "deep-navy") === t.id;
+  for (const th of ctx.themes) {
+    const active = (settings.theme_id ?? "deep-navy") === th.id;
     if (active) continue;
     items.push({
-      id: `theme:${t.id}`,
-      title: `Tema: ${t.name}`,
-      subtitle: t.description,
+      id: `theme:${th.id}`,
+      title: t("pal.theme", { name: th.name }),
+      subtitle: th.description,
       keywords: ["renk", "görünüm", "theme"],
-      group: "Tema",
+      group: t("pal.group.theme"),
       icon: Palette,
       run: async () => {
         const { terminal: _drop, ...keep } = settings.theme_overrides ?? {};
-        await ctx.saveSettings({ ...settings, theme_id: t.id, theme_overrides: keep });
+        await ctx.saveSettings({ ...settings, theme_id: th.id, theme_overrides: keep });
       },
     });
   }
@@ -191,9 +197,9 @@ export function coreItems(ctx: PaletteContext): PaletteItem[] {
   for (const pl of ctx.plugins) {
     items.push({
       id: `plugin:${pl.id}`,
-      title: `Eklenti: ${pl.name}`,
+      title: t("pal.plugin", { name: pl.name }),
       keywords: ["plugin"],
-      group: "Eklentiler",
+      group: t("pal.group.plugins"),
       icon: Plug,
       run: () => ws.openPlugin(pl),
     });
@@ -219,7 +225,7 @@ export function moduleItems(ctx: PaletteContext): PaletteItem[] {
           title: c.title,
           subtitle: c.subtitle,
           keywords: c.keywords,
-          group: c.group ?? m.title,
+          group: c.group ?? moduleTitle(ctx.t, m),
           icon: m.icon,
           run: c.run,
         });

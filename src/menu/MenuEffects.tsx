@@ -3,7 +3,8 @@ import { useT } from "../i18n/useT";
 import { isMac } from "../lib/platform";
 import { installNativeMenu } from "./nativeMenu";
 import { useMenu } from "./MenuProvider";
-import { useGlobalShortcuts } from "./useGlobalShortcuts";
+import { useGlobalShortcuts, useScopedShortcuts } from "./useGlobalShortcuts";
+import { useSettings } from "../context/SettingsContext";
 
 /**
  * Menüyle ilgili yan etkiler: Mac'te sistem menüsünü (yeniden) kurar; Win/Linux'ta genel kısayol dinleyicisini çalıştırır.
@@ -13,7 +14,10 @@ export function MenuEffects() {
   const t = useT();
   const [tick, setTick] = useState(0);
 
+  const { settings } = useSettings();
+
   useGlobalShortcuts(groups, registry, !isMac);
+  useScopedShortcuts(settings.keybindings, registry);
 
   // Yeni komut kaydedilince (örn. editör paneli açılınca) devre dışı öğeler etkinleşsin.
   useEffect(() => registry.onChange(() => setTick((n) => n + 1)), [registry]);

@@ -1,17 +1,19 @@
+import { useT } from "../i18n/useT";
 import { Terminal } from "lucide-react";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { useSettings } from "../context/SettingsContext";
 import { PanelBody } from "../components/ui";
 
 export default function QuickActionsPanel() {
+  const t = useT();
   const { runInTerminal } = useWorkspace();
   const { settings } = useSettings();
   const actions = settings.quick_actions;
   return (
     <PanelBody>
-      <div className="text-[10px] text-[var(--txt-dim)] mb-2">Etkin terminalde çalıştırır. Liste Ayarlar'dan düzenlenir.</div>
+      <div className="text-[10px] text-[var(--txt-dim)] mb-2">{t("quick.hint")}</div>
       <div className="grid gap-1.5">
-        {actions.length === 0 && <div className="text-xs text-[var(--txt-dim)]">Eylem yok.</div>}
+        {actions.length === 0 && <div className="text-xs text-[var(--txt-dim)]">{t("quick.empty")}</div>}
         {actions.map((a) => (
           <button
             key={a.id}

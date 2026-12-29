@@ -1,3 +1,5 @@
+import { moduleTitle } from "../i18n/labels";
+import { useT } from "../i18n/useT";
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api } from "../lib/tauri";
@@ -11,6 +13,8 @@ import { CommandRegistry } from "./commands";
 import { EDITOR_ACTION_EVENT } from "./events";
 import { editorCommands } from "../lib/editor/commands";
 import { buildMenuGroups } from "./builtin";
+import { applyKeybindings } from "./keybindings";
+import { terminalManager } from "../lib/terminalManager";
 import type { MenuGroup, NativeRole } from "./model";
 
 type MenuContextValue = { groups: MenuGroup[]; registry: CommandRegistry };
@@ -37,6 +41,7 @@ const NATIVE_COMMANDS: Record<NativeRole, string> = {
  * bağlanır; `file.*` komutları editör tarafından `registry.register` ile eklenir.
  */
 export function MenuProvider({ children }: { children: ReactNode }) {
+  const t = useT();
   const ws = useWorkspace();
   const { settings } = useSettings();
   const registry = useMemo(() => new CommandRegistry(), []);
@@ -48,18 +53,18 @@ export function MenuProvider({ children }: { children: ReactNode }) {
 
   const groups = useMemo(
     () =>
-      buildMenuGroups({
+      applyKeybindings(buildMenuGroups({
         isMac,
         modules: MODULES.filter((m) => !settings.disabled_modules.includes(m.id) && hasConnection(settings, m.requires)).map((m) => ({
           id: m.id,
-          title: m.title,
+          title: moduleTitle(t, m),
           open: ws.isModuleOpen(m.id),
         })),
         presets: settings.terminal_presets.map((p) => ({ id: p.id, title: p.title, bypass: bypassCommand(p.initCmd) !== null })),
         workspaces: ws.workspaces.map((w) => ({ id: w.id, name: w.name })),
         recentFolders,
-      }),
-    [settings, ws, recentFolders],
+      }), settings.keybindings ?? {}, isMac),
+    [settings, ws, recentFolders, t],
   );
 
   // Komutlar her güncellemede en yeni bağlama göre yeniden kaydedilir.
@@ -72,7 +77,14 @@ export function MenuProvider({ children }: { children: ReactNode }) {
     registry.register("help.update", () => w().openSettings("update"));
     registry.register("help.releaseNotes", () => w().openReleaseNotes());
     registry.register("help.about", () => w().openSettings("update"));
-    registry.register("view.palette", () => w().openOmniBar());
+    registry.register("view.palette", () => w().toggleOmniBar());
+    registry.register("terminal.zoomIn", () => terminalManager.zoomBy(1));
+    registry.register("terminal.zoomOut", () => terminalManager.zoomBy(-1));
+    registry.register("terminal.zoomReset", () => terminalManager.zoomBy(0));
+    registry.register("terminal.copy", () => terminalManager.copySelection());
+    registry.register("panel.next", () => w().switchTab(1));
+    registry.register("panel.prev", () => w().switchTab(-1));
+    registry.register("panel.reopenClosed", () => void w().restoreClosedPanel());
     registry.register("view.resetLayout", () => w().resetLayout());
     registry.register("view.fullscreen", async () => {
       const win = getCurrentWindow();

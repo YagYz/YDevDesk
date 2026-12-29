@@ -114,6 +114,32 @@ html.ydesk-has-bg body {
 }
 html.ydesk-has-bg .dockview-theme-ydesk {
   --dv-background-color: transparent;
+  text-shadow: 0 0 3px var(--bg-base), 0 1px 2px var(--bg-base);
+}
+
+/* Okunabilirlik: panel zemini kullanıcının seçtiği opaklıkta kalır; kart/düğme zeminleri alt sınırın altına inmez,
+   soluk yazılar görselin üstünde seçilecek kadar açılır. Kayıtlı tema ayarı değişmez. */
+html.ydesk-has-bg body {
+  --surface-raised: color-mix(in srgb, var(--surface-raised-base) calc(max(var(--surface-opacity), 0.65) * 100%), transparent);
+  --txt-muted: color-mix(in srgb, var(--txt-main) 82%, var(--bg-base));
+  --txt-dim: color-mix(in srgb, var(--txt-main) 66%, var(--bg-base));
+}
+html.ydesk-has-bg .xterm,
+html.ydesk-has-bg .monaco-editor {
+  text-shadow: none;
+}
+
+/* Üstte açılan katmanlar (pencere, menü, palet) panel opaklığını kullanmaz: altındaki yazılar içlerine karışıyordu. */
+[data-overlay],
+.dv-tabs-overflow-container {
+  --bg: var(--bg-base);
+  --surface: var(--surface-base);
+  --surface-raised: var(--surface-raised-base);
+  --dv-group-view-background-color: var(--surface-base);
+  text-shadow: none;
+}
+html.ydesk-has-bg body [data-overlay] {
+  --surface-raised: var(--surface-raised-base);
 }
 
 .dockview-theme-ydesk .dv-groupview {

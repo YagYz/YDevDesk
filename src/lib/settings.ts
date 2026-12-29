@@ -1,3 +1,4 @@
+import { normalizeKeybindings } from "../menu/keybindings";
 import type { AppSettings, CommandItem, Connection, ConnectionType, HomelabConfig, NotificationSettings, TerminalPreset } from "../types";
 
 export type ConnectionField = { key: "url" | "key" | "path"; label: string; secret?: boolean; placeholder?: string };
@@ -94,6 +95,7 @@ export function normalizeSettings(saved: any, cfg: HomelabConfig, projectsRoot: 
       trusted_servers: Array.isArray(saved.trusted_servers) ? saved.trusted_servers.filter((x: unknown) => typeof x === "string") : [],
       disabled_extensions: Array.isArray(saved.disabled_extensions) ? saved.disabled_extensions.filter((x: unknown) => typeof x === "string") : [],
       sessions_per_agent: clampSessionsPerAgent(saved.sessions_per_agent),
+      keybindings: normalizeKeybindings(saved.keybindings),
       handoff_default_agent: ["claude", "agy", "codex"].includes(saved.handoff_default_agent) ? saved.handoff_default_agent : "",
     };
   }

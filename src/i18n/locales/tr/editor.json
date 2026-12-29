@@ -23,6 +23,8 @@
   "editor.explorer.deletePermanentConfirm": "Kalıcı Sil",
   "editor.format": "Biçimlendir (Prettier, Shift+Alt+F)",
   "editor.run": "Çalıştır (terminalde)",
+  "editor.preview.open": "Markdown önizlemesini göster",
+  "editor.preview.close": "Önizlemeyi kapat, düzenlemeye dön",
   "editor.run.unsupported": "Bu dosya türü için çalıştırma komutu yok",
   "editor.save": "Kaydet",
   "editor.loading": "Yükleniyor…",

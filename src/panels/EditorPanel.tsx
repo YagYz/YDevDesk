@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { AlertTriangle, FileWarning, GitCompare, Play, Save, Wand2 } from "lucide-react";
+import { AlertTriangle, FileWarning, Eye, GitCompare, Play, Save, Wand2 } from "lucide-react";
 import { Modal } from "../components/Modal";
 import { useSettings } from "../context/SettingsContext";
 import { useT } from "../i18n/useT";
 import { useWorkspace } from "../context/WorkspaceContext";
-import { buildRunCommand, shellKindFromName, type ShellKind } from "../lib/editor/runCommand";
+import { MarkdownView } from "../components/MarkdownView";
+import { buildRunCommand, isMarkdown, shellKindFromName, type ShellKind } from "../lib/editor/runCommand";
 import { canFormat, registerPrettier } from "../lib/editor/prettierFormat";
 import { decideExternalChange } from "../lib/editor/externalChange";
 import { registerEditor, registerModelDisposer, requestPanelClose } from "../lib/editor/editorRegistry";
@@ -66,6 +67,8 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
   const [diffOn, setDiffOn] = useState(false);
   const [diffNote, setDiffNote] = useState("");
   const diffHostRef = useRef<HTMLDivElement>(null);
+  /** Markdown önizlemesi: editördeki (kaydedilmemiş dahil) metin; null = kapalı. */
+  const [preview, setPreview] = useState<string | null>(null);
   const headTextRef = useRef("");
 
   const setDirty = useCallback((v: boolean) => {
@@ -229,12 +232,10 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
           editor.setPosition({ lineNumber: pendingReveal.line, column: pendingReveal.column });
           editor.revealPositionInCenter({ lineNumber: pendingReveal.line, column: pendingReveal.column });
         }
-        // addCommand değil addAction: addCommand kısayolu global kaydeder, son açılan editör
-        // (kapansa bile) Ctrl+S'i ele geçirir ve diğer sekmeler kaydedilmez. addAction editorId'ye bağlıdır.
+        // Kısayol burada bağlanmaz: Kaydet tuşu ayarlardan değiştirilebilir, menü kısayolu (file.save) etkin editörü kaydeder.
         const saveAction = editor.addAction({
           id: "ydevdesk.file.save",
           label: t("editor.save"),
-          keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
           run: () => void saveRef.current(),
         });
         const sub = model.onDidChangeContent(() => {
@@ -390,6 +391,22 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
 
   const formatSupported = canFormat(rel.endsWith(".json") ? "json" : modelRef.current?.getLanguageId() ?? "");
   const runCmd = buildRunCommand(root, rel, shellKind);
+  const markdown = isMarkdown(rel);
+  const togglePreview = async () => {
+    if (preview !== null) {
+      setPreview(null);
+      return;
+    }
+    if (diffOn) await toggleDiff();
+    setPreview(modelRef.current?.getValue() ?? "");
+  };
+  // Önizleme açıkken dosya diskten yenilenirse (ajan yazdıysa) görünüm de güncellenir
+  const previewOn = preview !== null;
+  useEffect(() => {
+    if (!previewOn) return;
+    const sub = modelRef.current?.onDidChangeContent(() => setPreview(modelRef.current?.getValue() ?? ""));
+    return () => sub?.dispose();
+  }, [previewOn]);
   const runFile = async () => {
     if (!runCmd) return;
     if (dirtyRef.current) await save();
@@ -421,17 +438,20 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
           <Wand2 className="w-3.5 h-3.5" />
         </button>
         <button
-          className="p-1 rounded-md text-[var(--ok)] hover:bg-[var(--surface)] disabled:opacity-30"
-          title={runCmd ? t("editor.run") : t("editor.run.unsupported")}
-          disabled={!runCmd}
-          onClick={() => void runFile()}
+          className={`p-1 rounded-md hover:bg-[var(--surface)] disabled:opacity-30 ${previewOn ? "text-[var(--accent)]" : "text-[var(--ok)]"}`}
+          title={markdown ? t(previewOn ? "editor.preview.close" : "editor.preview.open") : runCmd ? t("editor.run") : t("editor.run.unsupported")}
+          disabled={markdown ? phase !== "ready" : !runCmd}
+          onClick={() => void (markdown ? togglePreview() : runFile())}
         >
-          <Play className="w-3.5 h-3.5" />
+          {previewOn ? <Eye className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
         </button>
         <button
           className={`p-1 rounded-md hover:bg-[var(--surface)] ${diffOn ? "text-[var(--accent)]" : "text-[var(--txt-muted)] hover:text-[var(--accent)]"}`}
           title={diffOn ? t("editor.diff.close") : t("editor.diff.open")}
-          onClick={() => void toggleDiff()}
+          onClick={() => {
+            setPreview(null);
+            void toggleDiff();
+          }}
         >
           <GitCompare className="w-3.5 h-3.5" />
         </button>
@@ -480,8 +500,15 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
         <div className="px-3 py-1 text-[11px] text-[var(--txt-muted)] border-b border-[var(--border)]">{diffNote}</div>
       )}
       <div className="relative flex-1 min-h-0">
-        <div ref={hostRef} className={`absolute inset-0 ${diffOn ? "invisible" : ""}`} />
+        <div ref={hostRef} className={`absolute inset-0 ${diffOn || previewOn ? "invisible" : ""}`} />
         {diffOn && <div ref={diffHostRef} className="absolute inset-0" />}
+        {preview !== null && (
+          <div className="absolute inset-0 overflow-y-auto px-5 py-4 select-text">
+            <div className="max-w-3xl">
+              <MarkdownView content={preview} />
+            </div>
+          </div>
+        )}
         {phase === "loading" && (
           <div className="absolute inset-0 flex items-center justify-center text-xs text-[var(--txt-dim)]">{t("editor.loading")}</div>
         )}
