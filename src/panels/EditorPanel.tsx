@@ -229,12 +229,10 @@ export default function EditorPanel({ api: panelApi, params }: IDockviewPanelPro
           editor.setPosition({ lineNumber: pendingReveal.line, column: pendingReveal.column });
           editor.revealPositionInCenter({ lineNumber: pendingReveal.line, column: pendingReveal.column });
         }
-        // addCommand değil addAction: addCommand kısayolu global kaydeder, son açılan editör
-        // (kapansa bile) Ctrl+S'i ele geçirir ve diğer sekmeler kaydedilmez. addAction editorId'ye bağlıdır.
+        // Kısayol burada bağlanmaz: Kaydet tuşu ayarlardan değiştirilebilir, menü kısayolu (file.save) etkin editörü kaydeder.
         const saveAction = editor.addAction({
           id: "ydevdesk.file.save",
           label: t("editor.save"),
-          keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
           run: () => void saveRef.current(),
         });
         const sub = model.onDidChangeContent(() => {

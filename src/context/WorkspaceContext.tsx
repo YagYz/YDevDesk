@@ -22,6 +22,9 @@ export type WorkspaceActions = {
   deleteSavedWorkspace: (id: string) => void;
   openKnowledge: (kb: Knowledge) => void;
   openOmniBar: () => void;
+  toggleOmniBar: () => void;
+  /** Terminal/doküman sekmeleri arasında geçer. */
+  switchTab: (step: 1 | -1) => void;
   /** Dockview'daki açık panellerin özeti (komut paleti `@` modu için). */
   listPanels: () => { id: string; title: string; component: string }[];
   focusPanel: (id: string) => void;

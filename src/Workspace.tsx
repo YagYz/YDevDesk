@@ -409,44 +409,23 @@ export default function Workspace() {
     [syncOpen],
   );
 
-  // Ctrl/Cmd+Shift+P: komut paleti (Ctrl+K editörün kısa yol zincirleri için serbest: Ctrl+K Ctrl+C/U yorum satırı), Ctrl/Cmd+Shift+T: son kapanan paneli geri aç, Ctrl+Tab: terminal/oturum/doküman geçişi
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "p") {
-        e.preventDefault();
-        e.stopPropagation();
-        setShowOmni((v) => !v);
-      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "t") {
-        e.preventDefault();
-        e.stopPropagation();
-        const dock = apiRef.current;
-        if (
-          dock &&
-          panelHistory.restoreClosedPanel(dock, 0, (v) => {
-            restoringRef.current = v;
-          })
-        ) {
-          syncOpen();
-        }
-      } else if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === "Tab") {
-        const dock = apiRef.current;
-        if (!dock) return;
-        const switchable = dock.panels.filter(
-          (p) => p.api.component === TERMINAL_COMPONENT || p.api.component === MARKDOWN_COMPONENT,
-        );
-        if (switchable.length < 2) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const activeId = dock.activePanel?.id;
-        const idx = switchable.findIndex((p) => p.id === activeId);
-        const step = e.shiftKey ? -1 : 1;
-        const nextIdx = idx === -1 ? 0 : (idx + step + switchable.length) % switchable.length;
-        switchable[nextIdx]?.api.setActive();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [syncOpen]);
+  /** Terminal/oturum/doküman sekmeleri arasında geçer (1 sonraki, -1 önceki). */
+  const switchTab = useCallback((step: 1 | -1) => {
+    const dock = apiRef.current;
+    if (!dock) return;
+    const switchable = dock.panels.filter(
+      (p) => p.api.component === TERMINAL_COMPONENT || p.api.component === MARKDOWN_COMPONENT,
+    );
+    if (switchable.length < 2) return;
+    const activeId = dock.activePanel?.id;
+    const idx = switchable.findIndex((p) => p.id === activeId);
+    const nextIdx = idx === -1 ? 0 : (idx + step + switchable.length) % switchable.length;
+    const next = switchable[nextIdx];
+    if (!next) return;
+    next.api.setActive();
+    // Panel görünür olmadan verilen odak kaybolur; yerleşim bittikten sonra tekrar verilir
+    if (next.api.component === TERMINAL_COMPONENT) window.setTimeout(() => terminalManager.focus(next.id), 50);
+  }, []);
 
   // Temiz kapanışta son düzeni hemen yaz ve çökme bayrağını temizle
   useEffect(() => {
@@ -523,6 +502,8 @@ export default function Workspace() {
       deleteSavedWorkspace,
       openKnowledge: setKnowledgeItem,
       openOmniBar: () => setShowOmni(true),
+      toggleOmniBar: () => setShowOmni((v) => !v),
+      switchTab,
       listPanels: () =>
         (apiRef.current?.panels ?? []).map((p) => ({ id: p.id, title: p.api.title ?? p.id, component: p.api.component })),
       focusPanel: (id) => apiRef.current?.getPanel(id)?.api.setActive(),
@@ -540,7 +521,7 @@ export default function Workspace() {
       openReleaseNotes: () => setManualNotes(true),
       openFile,
     }),
-    [openTerminal, openMarkdown, openFile, openPlugin, runInTerminal, runInRunTerminal, toggleModule, openIds, resetLayout, workspaces, saveCurrentWorkspace, loadSavedWorkspace, deleteSavedWorkspace, syncOpen],
+    [openTerminal, openMarkdown, openFile, openPlugin, runInTerminal, runInRunTerminal, toggleModule, openIds, resetLayout, workspaces, saveCurrentWorkspace, loadSavedWorkspace, deleteSavedWorkspace, syncOpen, switchTab],
   );
 
   useEditorBridge(() => apiRef.current, actions);

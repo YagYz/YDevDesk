@@ -11,6 +11,8 @@ import { CommandRegistry } from "./commands";
 import { EDITOR_ACTION_EVENT } from "./events";
 import { editorCommands } from "../lib/editor/commands";
 import { buildMenuGroups } from "./builtin";
+import { applyKeybindings } from "./keybindings";
+import { terminalManager } from "../lib/terminalManager";
 import type { MenuGroup, NativeRole } from "./model";
 
 type MenuContextValue = { groups: MenuGroup[]; registry: CommandRegistry };
@@ -48,7 +50,7 @@ export function MenuProvider({ children }: { children: ReactNode }) {
 
   const groups = useMemo(
     () =>
-      buildMenuGroups({
+      applyKeybindings(buildMenuGroups({
         isMac,
         modules: MODULES.filter((m) => !settings.disabled_modules.includes(m.id) && hasConnection(settings, m.requires)).map((m) => ({
           id: m.id,
@@ -58,7 +60,7 @@ export function MenuProvider({ children }: { children: ReactNode }) {
         presets: settings.terminal_presets.map((p) => ({ id: p.id, title: p.title, bypass: bypassCommand(p.initCmd) !== null })),
         workspaces: ws.workspaces.map((w) => ({ id: w.id, name: w.name })),
         recentFolders,
-      }),
+      }), settings.keybindings ?? {}, isMac),
     [settings, ws, recentFolders],
   );
 
@@ -72,7 +74,14 @@ export function MenuProvider({ children }: { children: ReactNode }) {
     registry.register("help.update", () => w().openSettings("update"));
     registry.register("help.releaseNotes", () => w().openReleaseNotes());
     registry.register("help.about", () => w().openSettings("update"));
-    registry.register("view.palette", () => w().openOmniBar());
+    registry.register("view.palette", () => w().toggleOmniBar());
+    registry.register("terminal.zoomIn", () => terminalManager.zoomBy(1));
+    registry.register("terminal.zoomOut", () => terminalManager.zoomBy(-1));
+    registry.register("terminal.zoomReset", () => terminalManager.zoomBy(0));
+    registry.register("terminal.copy", () => terminalManager.copySelection());
+    registry.register("panel.next", () => w().switchTab(1));
+    registry.register("panel.prev", () => w().switchTab(-1));
+    registry.register("panel.reopenClosed", () => void w().restoreClosedPanel());
     registry.register("view.resetLayout", () => w().resetLayout());
     registry.register("view.fullscreen", async () => {
       const win = getCurrentWindow();

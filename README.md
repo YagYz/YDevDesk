@@ -90,8 +90,10 @@ curl -fsSL https://raw.githubusercontent.com/YagYz/YDevDesk/main/install.sh | ba
 
 **Kısayollar:**
 - `Ctrl+Tab` / `Ctrl+Shift+Tab`: Sekmeler arası geçiş
-- `Ctrl+K` / `Cmd+K`: Komut Paleti (OmniBar)
+- `Ctrl+Shift+P` / `Cmd+Shift+P`: Komut Paleti (OmniBar)
 - `Ctrl+Shift+T`: Kapatılan son paneli geri açma
+- `Ctrl` `+` / `-` / `0` veya `Ctrl` + tekerlek: Terminal yazısını büyütme, küçültme, sıfırlama
+- Tümü Ayarlar → Kısayollar'dan değiştirilebilir.
 
 ---
 

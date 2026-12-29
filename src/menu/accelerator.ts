@@ -1,7 +1,12 @@
 /** Kısayol biçimi: `CmdOrCtrl+Shift+S`, `Alt+F4`, `Shift+Delete`, `CmdOrCtrl+,`. */
 export type Accel = { ctrl: boolean; shift: boolean; alt: boolean; meta: boolean; key: string };
 
-export type KeyEventLike = { key: string; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey: boolean };
+export type KeyEventLike = { key: string; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey: boolean; code?: string };
+
+/** WebKitGTK, Shift+Tab'da `key` yerine tanınmayan bir ad verir (ISO_Left_Tab); fiziksel tuştan düzeltilir. */
+export function eventKey(e: KeyEventLike): string {
+  return e.code === "Tab" ? "tab" : e.key.toLowerCase();
+}
 
 const KEY_ALIASES: Record<string, string> = {
   esc: "escape",
@@ -53,12 +58,14 @@ export function parseAccel(s: string, isMac: boolean): Accel {
 }
 
 export function matchesEvent(a: Accel, e: KeyEventLike): boolean {
+  // Simge tuşu bazı klavyelerde Shift ister (TR: + = Shift+4); kısayolda Shift yoksa fark sayılmaz
+  const symbol = a.key.length === 1 && a.key !== " " && !/[\p{L}\p{N}]/u.test(a.key);
   return (
     a.ctrl === e.ctrlKey &&
-    a.shift === e.shiftKey &&
+    (a.shift === e.shiftKey || (symbol && !a.shift)) &&
     a.alt === e.altKey &&
     a.meta === e.metaKey &&
-    a.key === e.key.toLowerCase()
+    a.key === eventKey(e)
   );
 }
 

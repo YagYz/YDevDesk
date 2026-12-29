@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Download,
   Globe,
+  Keyboard,
   LayoutGrid,
   Link2,
   Loader2,
@@ -27,6 +28,7 @@ import { KnowledgeSettingsContent } from "./KnowledgeSettingsContent";
 import { SyncSettingsContent } from "./SyncSettingsContent";
 import { PluginsSettingsTab, ThemesSettingsTab } from "./ThemesPluginsTabs";
 import { UserCommandsSection } from "./UserCommandsSection";
+import { KeybindingsSettings } from "./KeybindingsSettings";
 import { MODULES } from "../panels/registry";
 import { ReleaseNoteSection } from "./ReleaseNotesModal";
 import { RELEASE_NOTES } from "../lib/releaseNotes";
@@ -38,10 +40,11 @@ import { notify } from "../lib/notify";
 import { useModalFocus } from "../lib/useModalFocus";
 import type { AppSettings, Connection, ConnectionType, UpdateCheckResult, WindowControlsStyle } from "../types";
 
-export type SettingsTab = "general" | "connections" | "modules" | "themes" | "plugins" | "commands" | "notifications" | "agents" | "knowledge" | "sync" | "update";
+export type SettingsTab = "general" | "shortcuts" | "connections" | "modules" | "themes" | "plugins" | "commands" | "notifications" | "agents" | "knowledge" | "sync" | "update";
 
 const TABS: { id: SettingsTab; label: string; labelKey?: TKey; icon: LucideIcon }[] = [
   { id: "general", label: "Genel", labelKey: "general.title", icon: Globe },
+  { id: "shortcuts", label: "Kısayollar", labelKey: "keys.title", icon: Keyboard },
   { id: "connections", label: "Bağlantılar", icon: Link2 },
   { id: "modules", label: "Modüller", icon: LayoutGrid },
   { id: "themes", label: "Temalar", icon: Palette },
@@ -251,6 +254,8 @@ export function SettingsModal({ onClose, initialTab = "connections" }: { onClose
             <p className="text-[10px] text-[var(--txt-dim)]">{tr("general.sessionsPerAgent.hint")}</p>
           </div>
         )}
+
+        {tab === "shortcuts" && <KeybindingsSettings value={draft.keybindings ?? {}} onChange={(keybindings) => patch({ keybindings })} />}
 
         {tab === "connections" && (
           <div className="space-y-2.5">

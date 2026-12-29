@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { matchesEvent, parseAccel, type Accel } from "./accelerator";
 import type { CommandRegistry } from "./commands";
+import { findBinding, scopedBindings, shortcutRecording, type Keybindings } from "./keybindings";
 import type { MenuGroup, MenuItem } from "./model";
 import { isMac } from "../lib/platform";
 
@@ -29,7 +30,7 @@ export function useGlobalShortcuts(groups: MenuGroup[], registry: CommandRegistr
   useEffect(() => {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented || shortcutRecording.active) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest?.(".xterm")) return;
       const hit = bindings.find((b) => matchesEvent(b.accel, e));
@@ -40,4 +41,25 @@ export function useGlobalShortcuts(groups: MenuGroup[], registry: CommandRegistr
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [bindings, registry, enabled]);
+}
+
+/**
+ * Terminal odaktayken de çalışan kısayollar (palet, sekme geçişi, yakınlaştırma…). Mac dahil her platformda etkindir.
+ * capture + stopPropagation: tuş xterm'e ulaşıp kabuğa yazılmasın.
+ */
+export function useScopedShortcuts(keybindings: Keybindings | undefined, registry: CommandRegistry): void {
+  const bindings = useMemo(() => scopedBindings(keybindings ?? {}, isMac), [keybindings]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (shortcutRecording.active) return;
+      const inTerminal = !!(e.target as HTMLElement | null)?.closest?.(".xterm");
+      const hit = findBinding(bindings, e, inTerminal);
+      if (!hit || !registry.isEnabled(hit.command)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void registry.run(hit.command);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [bindings, registry]);
 }

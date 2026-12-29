@@ -10,6 +10,8 @@ import { isMac } from "../lib/platform";
 import { chooseLeftMode, estimateMenusWidth } from "./titlebarLayout";
 import { WindowControls } from "./WindowControls";
 import { bypassCommand } from "../lib/bypass";
+import { formatAccel } from "../menu/accelerator";
+import { accelOf, shortcutDefs } from "../menu/keybindings";
 
 const btn = "flex items-center gap-1.5 px-2.5 h-7 rounded-lg text-[11px] text-[var(--txt-muted)] hover:text-[var(--txt-main)] hover:bg-[var(--surface-raised)] transition-colors";
 
@@ -18,6 +20,9 @@ export function TitleBar({ onSettings }: { onSettings: () => void }) {
   const { settings } = useSettings();
   const { groups, registry } = useMenu();
   const t = useT();
+  const paletteDef = shortcutDefs(isMac).find((d) => d.id === "view.palette")!;
+  const paletteAccel = accelOf(paletteDef, settings.keybindings ?? {});
+  const paletteKeys = paletteAccel && formatAccel(paletteAccel, isMac);
   const headerRef = useRef<HTMLElement>(null);
   const [headerWidth, setHeaderWidth] = useState(1440);
   useEffect(() => {
@@ -101,14 +106,14 @@ export function TitleBar({ onSettings }: { onSettings: () => void }) {
       <button
         type="button"
         onClick={ws.openOmniBar}
-        title="Komut paleti (Ctrl+Shift+P)"
+        title={paletteKeys ? `Komut paleti (${paletteKeys})` : "Komut paleti"}
         className="justify-self-center flex items-center gap-2 px-3 h-7 w-[320px] max-w-[34vw] min-w-[160px] rounded-lg border border-[var(--border)] bg-[var(--bg)]/80 hover:border-[var(--accent)]/50 text-[11px] text-[var(--txt-dim)] hover:text-[var(--txt-main)] transition-colors cursor-pointer"
       >
         <Search className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
         <span className="truncate">Komut çalıştır veya ara…</span>
-        <kbd className="ml-auto px-1.5 py-0.5 rounded bg-[var(--surface-raised)] border border-[var(--border)] text-[10px] font-mono text-[var(--txt-muted)] shrink-0">
-          Ctrl+Shift+P
-        </kbd>
+        {paletteKeys && <kbd className="ml-auto px-1.5 py-0.5 rounded bg-[var(--surface-raised)] border border-[var(--border)] text-[10px] font-mono text-[var(--txt-muted)] shrink-0">
+          {paletteKeys}
+        </kbd>}
       </button>
 
       <div data-tauri-drag-region className="flex items-center justify-end gap-1 min-w-0 h-full">
