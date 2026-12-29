@@ -34,7 +34,7 @@ export function UpdatePopup({ onOpenDetails }: { onOpenDetails: () => void }) {
   };
 
   return (
-    <div className="fixed bottom-9 right-4 z-50 w-80 rounded-xl border border-[var(--accent)]/40 bg-[var(--surface)]/95 backdrop-blur-md shadow-2xl p-3 space-y-2.5 text-xs">
+    <div data-overlay className="fixed bottom-9 right-4 z-50 w-80 rounded-xl border border-[var(--accent)]/40 bg-[var(--surface)]/95 backdrop-blur-md shadow-2xl p-3 space-y-2.5 text-xs">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <div className="p-1.5 rounded-lg bg-[var(--accent)]/15 text-[var(--accent)] shrink-0">

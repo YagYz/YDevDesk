@@ -84,7 +84,7 @@ function Panel({
               {it.submenu && <ChevronRight className="w-3 h-3 shrink-0 text-[var(--txt-dim)]" />}
             </button>
             {it.submenu && isActive && path.length > depth + 1 && (
-              <div className="absolute left-full top-0 ml-1 z-50">
+              <div data-overlay className="absolute left-full top-0 ml-1 z-50">
                 <Panel items={it.submenu} path={path} depth={depth + 1} registry={registry} t={t} setPath={setPath} run={run} />
               </div>
             )}
@@ -259,7 +259,7 @@ export function MenuBar({ groups, registry, collapsed }: { groups: MenuGroup[]; 
               )}
             </button>
             {open === i && (
-              <div className="absolute left-0 top-full mt-1.5 z-50">
+              <div data-overlay className="absolute left-0 top-full mt-1.5 z-50">
                 <Panel items={g.items} path={path} depth={0} registry={registry} t={t} setPath={setPath} run={run} />
               </div>
             )}
